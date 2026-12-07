@@ -229,6 +229,15 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 .official a { color: var(--paint); font-weight: 750; text-underline-offset: 3px; white-space: nowrap; }
 .official a:focus-visible { outline-color: var(--paint); }
 
+.slip { margin: 0 0 12px; padding: 9px 12px 9px; border: 2px solid var(--asphalt); border-radius: 12px; }
+.slip-row { display: flex; align-items: center; gap: 10px; }
+.slip-label { font-size: 14.5px; font-weight: 650; color: var(--asphalt-soft); }
+.slip-code { font-size: 21px; font-weight: 800; letter-spacing: .06em; line-height: 1.2; padding-top: 3px; -webkit-user-select: all; user-select: all; }
+.slip-copy { margin-left: auto; min-height: 38px; padding: 3px 14px 0; border: 2px solid var(--asphalt); border-radius: 10px; background: var(--paint); font-size: 14.5px; font-weight: 750; }
+.slip-copy:active { background: var(--haze); }
+.slip p { margin: 7px 0 0; font-size: 14.5px; line-height: 1.35; color: var(--asphalt-soft); }
+.slip a { color: var(--asphalt); font-weight: 750; text-underline-offset: 3px; }
+
 /* ---------- About sheet ---------- */
 .about { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: flex-end; justify-content: center; background: rgba(34, 38, 42, .5); }
 .about-card {
@@ -426,6 +435,14 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     <h2 class="h" id="doneTitle" tabindex="-1" data-focus>Added to the map</h2>
     <p class="p" id="doneText"></p>
     <div class="official" id="doneOfficial"></div>
+    <div class="slip" id="doneSlip">
+      <div class="slip-row">
+        <span class="slip-label">Report code</span>
+        <strong class="slip-code" id="doneCode"></strong>
+        <button type="button" id="copyCodeBtn" class="slip-copy">Copy</button>
+      </div>
+      <p id="photoPrompt"></p>
+    </div>
     <button type="button" id="doneBtn" class="btn btn-primary">Done</button>
     <button type="button" id="anotherBtn" class="btn btn-quiet">Add another report</button>
   </div>
@@ -454,6 +471,9 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 
     <h3>Privacy</h3>
     <p>The map keeps only what you pick: the spot, what happened, the day, and the time of day. Flat-tire pins snap to a half-block grid. Your browser holds a random code so one phone can't flood the map. The code isn't tied to you.</p>
+
+    <h3>Photos</h3>
+    <p id="aboutPhotos"></p>
 
     <h3>The data</h3>
     <p><button type="button" id="csvBtn" class="btn btn-plain">Download all reports as a spreadsheet file</button></p>
@@ -976,7 +996,8 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       'Police are investigating and have asked people who were hit to contact them. ',
       el('a', { href: 'https://www.portland.gov/police/cor', target: '_blank', rel: 'noopener', text: 'Report online' }),
       ' or call ',
-      el('a', { href: 'tel:+15038233333', text: '503-823-3333' }), '.'
+      el('a', { href: 'tel:+15038233333', text: '503-823-3333' }),
+      '. Keep the spike and a photo for that report if you can.'
     ]));
     if (opts.emergency) {
       target.appendChild(el('p', null, [el('b', { text: 'Someone in danger? ' }), 'Call 911.']));
@@ -988,7 +1009,31 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       ? 'New reports are being checked before they appear, so yours will show up a little later.'
       : (draft.type === 's' ? 'Your warning sign is on the map now.' : 'Your flat tire is on the map now, as an approximate area.');
     officialBox($('#doneOfficial'), { road: draft.type === 's' && draft.still !== 'n' });
+    var code = String(res.id == null ? '' : res.id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+    $('#doneSlip').hidden = !code;
+    $('#doneCode').textContent = code;
+    photoPrompt($('#photoPrompt'));
     setView('done');
+  }
+  // The map takes no uploads. Photos go to the discussion thread, tied to the pin by its code.
+  function photoPrompt(target, ending) {
+    target.textContent = '';
+    target.appendChild(document.createTextNode('Got a photo of the spikes or the street? Post it in '));
+    if (/^https:\/\//i.test(CFG.contactUrl)) {
+      target.appendChild(el('a', { href: CFG.contactUrl, target: '_blank', rel: 'noopener', text: 'the discussion thread' }));
+    } else {
+      target.appendChild(document.createTextNode('the thread where you found this map'));
+    }
+    target.appendChild(document.createTextNode(ending || ' with this code.'));
+  }
+  function copyCode() {
+    var code = $('#doneCode').textContent;
+    function ok() { toast('Copied ' + code); }
+    function no() { toast('Could not copy. Your code is ' + code); }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(ok, no);
+      else no();
+    } catch (e) { no(); }
   }
 
   // ---------------------------------------------------------------- search
@@ -1186,6 +1231,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   form.addEventListener('submit', submitReport);
   $('#doneBtn').addEventListener('click', function () { setView('idle'); });
   $('#anotherBtn').addEventListener('click', startReport);
+  $('#copyCodeBtn').addEventListener('click', copyCode);
   $('#aboutBtn').addEventListener('click', openAbout);
   $('#aboutClose').addEventListener('click', closeAbout);
   $('#csvBtn').addEventListener('click', downloadCsv);
@@ -1205,6 +1251,12 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   $('#aboutTitle').textContent = CFG.title;
   officialBox($('#aboutOfficial'), { road: true, emergency: true });
   if (/^https:\/\//i.test(CFG.contactUrl)) { $('#contactLink').href = CFG.contactUrl; $('#contactP').hidden = false; }
+  (function () {
+    var box = $('#aboutPhotos');
+    box.appendChild(document.createTextNode('The map does not take photos. '));
+    photoPrompt(box.appendChild(document.createElement('span')), ' with your report code.');
+    box.appendChild(document.createTextNode(' The code shows when you add a report, and again when you tap its pin.'));
+  })();
   if (DEMO) $('#preview').hidden = false;
 
   layout();

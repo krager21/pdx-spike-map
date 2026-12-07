@@ -7,6 +7,7 @@ window.SPIKE_MAP_CONFIG = {
   // Shown at the top of the panel and in the browser tab.
   title: "PDX tire spike map",
 
-  // Optional. A link where people can tell you about a bad pin, such as your Reddit thread.
+  // Optional. Your discussion thread, such as your Reddit post. Pins link to it so people
+  // can flag a bad report, and the confirmation screen sends photos there.
   contactUrl: ""
 };

@@ -9,6 +9,7 @@ A public map where anyone can mark where they saw tire spikes (caltrops) on Port
 - The map page is a static site on GitHub Pages. It is `index.html` plus `config.js`.
 - Reports are stored as rows in one Google Sheet. A small script attached to that sheet (`google-apps-script/Code.gs`) is the only way in. Visitors can add a row and read the list. They cannot edit or delete anything.
 - Whoever owns the sheet moderates by editing it, including from the Google Sheets app on a phone.
+- Every report gets a short code, such as `r4k2m9`. The person sees it right after adding, and anyone sees it by tapping the pin. The map takes no photo uploads. It points people to your discussion thread instead, where a photo plus the code ties it to a pin.
 
 Until the sheet is connected, the page runs in preview mode: it works, shows a yellow "Preview only" strip, and saves nothing.
 
@@ -36,7 +37,7 @@ Back in the spreadsheet, two tabs now appear the first time the map loads: `repo
 
 1. In this repository, open [`config.js`](config.js) and click the pencil icon.
 2. Paste the Web app URL between the quotes after `apiUrl:`.
-3. Optional: put a link in `contactUrl` (your Reddit thread works) so people can flag a bad pin.
+3. Optional: put your discussion thread's link in `contactUrl` (your Reddit post works). Pins then get a "Looks wrong?" link, and the confirmation screen sends photos there.
 4. Click **Commit changes**. The live map picks it up in a minute or two. The yellow "Preview only" strip disappears.
 
 ### 4. Check GitHub Pages is on
@@ -70,7 +71,7 @@ If you change `Code.gs` later, publish it with **Deploy > Manage deployments > e
 
 Each report is one row: a random report code, when it arrived, the type (`spikes_seen` or `flat_tire`), the day it happened, an optional time of day, whether spikes were still there, latitude and longitude, and a short `device` code.
 
-- There are no names, no free text, and no accounts.
+- There are no names, no free text, no photos, and no accounts.
 - Flat-tire pins are snapped to a grid of about half a block before they are saved.
 - The `device` code is a scrambled version of a random number kept in the visitor's browser. It exists so one phone can't flood the map. It does not identify a person.
 

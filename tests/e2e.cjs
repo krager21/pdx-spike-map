@@ -28,7 +28,7 @@ async function step(name, fn) {
 async function newPage(browser, base, opts = {}) {
   const context = await browser.newContext({
     ...(opts.device || PHONE),
-    geolocation: { latitude: 45.5581, longitude: -122.6612 }, permissions: opts.noGeo ? [] : ['geolocation'],
+    geolocation: { latitude: 45.5581, longitude: -122.6612 }, permissions: opts.noGeo ? ['clipboard-read', 'clipboard-write'] : ['geolocation', 'clipboard-read', 'clipboard-write'],
     reducedMotion: opts.motion ? 'no-preference' : 'reduce', acceptDownloads: true, locale: 'en-US', timezoneId: opts.tz || 'America/Los_Angeles'
   });
   const page = await context.newPage();
@@ -324,6 +324,16 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     near(row[7], spot[1], 0.00036, 'stored lng is within the half-block grid');
     assert.equal(row[9], '');
 
+    assert.equal(await page.locator('#doneCode').innerText(), flatId, 'the code on screen is the row id in the sheet');
+    assert.equal(await page.locator('#photoPrompt').innerText(), 'Got a photo of the spikes or the street? Post it in the discussion thread with this code.');
+    assert.equal(await page.locator('#photoPrompt a').getAttribute('href'), 'https://www.reddit.com/r/Portland/');
+    assert.match(official, /Keep the spike and a photo/);
+    await page.locator('#copyCodeBtn').tap();
+    await page.locator('#toast.show').waitFor();
+    assert.equal(await page.locator('#toast').innerText(), 'Copied ' + flatId);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), flatId);
+    await shot(page, '09b-done-copied');
+
     await page.locator('#doneBtn').tap();
     i = await info(page);
     assert.equal(i.view, 'idle');
@@ -424,6 +434,8 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     assert.match(text, /not a police report/);
     assert.match(text, /503-823-1700/);
     assert.match(text, /Call 911/);
+    assert.match(text, /The map does not take photos\. Got a photo of the spikes or the street\? Post it in the discussion thread with your report code\./);
+    assert.equal(await page.locator('#aboutPhotos a').getAttribute('href'), 'https://www.reddit.com/r/Portland/');
     assert.equal(await page.locator('#contactLink').getAttribute('href'), 'https://www.reddit.com/r/Portland/');
     await settle(page);
     await shot(page, '13-about');
@@ -526,6 +538,9 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     await s.page.locator('.choice', { hasText: 'I saw spikes on the road' }).tap();
     await s.page.locator('#submitBtn').tap();
     await s.page.locator('.view-done').waitFor();
+    assert.equal(await s.page.locator('#doneCode').innerText(), 'demo1');
+    assert.equal(await s.page.locator('#photoPrompt').innerText(), 'Got a photo of the spikes or the street? Post it in the thread where you found this map with this code.');
+    assert.equal(await s.page.locator('#photoPrompt a').count(), 0);
     await s.page.locator('#doneBtn').tap();
     assert.equal((await info(s.page)).count, '1 report');
     assert.equal(srv.state.posts.length, before);
