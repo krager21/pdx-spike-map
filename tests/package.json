@@ -1,0 +1,13 @@
+{
+  "name": "pdx-spike-map-tests",
+  "private": true,
+  "description": "Checks for the PDX tire spike map: the sheet script and the page.",
+  "scripts": {
+    "test": "node --test gas.test.cjs && node e2e.cjs",
+    "serve": "node server.cjs",
+    "og": "node make-og.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}
