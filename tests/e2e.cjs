@@ -139,6 +139,7 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     assert.equal(await page.locator('.key-title').isHidden(), true, 'no key heading on a phone');
     assert.deepEqual(await page.locator('.key .legend li:visible').allInnerTexts(), ['Spikes seen', 'Flat tire, approximate spot']);
     assert.equal(await page.locator('.key-note').isHidden(), true);
+    assert.deepEqual(await page.locator('.count-badge').allInnerTexts(), ['3'], 'only the stacked ring carries a number');
     await settle(page);
     await shot(page, '01-idle');
   });
@@ -181,6 +182,9 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
 
   await step('tapping a flat-tire ring lists the grouped reports', async () => {
     const pt = await page.evaluate(() => { const p = window.__spikeMap.map.latLngToContainerPoint([45.5480, -122.6617]); return [p.x, p.y]; });
+    const badge = await page.locator('.count-badge').boundingBox();
+    assert.ok(Math.abs(badge.x + badge.width / 2 - pt[0]) < 1.5 && Math.abs(badge.y + badge.height / 2 - pt[1]) < 1.5, 'the number sits in the middle of its ring');
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).tagName, pt), 'CANVAS', 'the badge lets taps through to the ring');
     await page.touchscreen.tap(pt[0], pt[1]);
     const pop = page.locator('.leaflet-popup-content');
     await pop.waitFor();
@@ -634,7 +638,8 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     near(i.pinPx.y, 400, 1, 'pin y');
     assert.equal(await s.page.locator('.leaflet-control-zoom').count(), 1);
     assert.equal(await s.page.locator('.key-title').innerText(), 'Map key');
-    assert.deepEqual(await s.page.locator('.key .legend li:visible').allInnerTexts(), ['Spikes seen', 'Flat tire, approximate spot', 'Faded pin: an older report']);
+    assert.deepEqual(await s.page.locator('.key .legend li:visible').allInnerTexts(), ['Spikes seen', 'Flat tire, approximate spot', 'Numbered ring: several flats in one spot', 'Faded pin: an older report']);
+    assert.deepEqual(await s.page.locator('.count-badge').allInnerTexts(), ['3'], 'one stack of three in the seed data');
     assert.equal(await s.page.locator('.key-note').innerText(), 'Click a pin to see its date.');
     const iconBox = await s.page.locator('.key .legend svg').first().boundingBox();
     assert.equal(Math.round(iconBox.width), 26, 'key icons match the size of the pins on the map');

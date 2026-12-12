@@ -85,6 +85,13 @@ button { touch-action: manipulation; cursor: pointer; }
 
 .sign-icon { background: none; border: 0; }
 .sign-icon svg { display: block; width: 26px; height: 26px; margin: 8px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .4)); }
+.count-icon { background: none; border: 0; }
+.count-badge {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--asphalt); color: var(--paint); box-shadow: 0 0 0 1.5px var(--paint);
+  font-size: 12.5px; font-weight: 800; line-height: 21px; text-align: center; white-space: nowrap;
+}
 .pin-icon { background: none; border: 0; }
 .pin-icon svg { display: block; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
 .pin-icon.drop svg { animation: drop .26s cubic-bezier(.3, 1.4, .5, 1); }
@@ -174,7 +181,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 10px; padding: 0; list-style: none; font-size: 14px; font-weight: 550; }
 .legend li { display: flex; align-items: center; gap: 6px; }
 .legend svg { flex: none; }
-.legend svg.faded { opacity: .42; }
+.legend svg.faded { opacity: .5; }
 .key-title, .key-note, .legend li.key-more { display: none; }
 
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 10px; border: 2px solid var(--asphalt); border-radius: 11px; overflow: hidden; }
@@ -306,8 +313,15 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   </symbol>
   <!-- Tire ring: flat tire, approximate spot -->
   <symbol id="i-ring" viewBox="0 0 26 26">
-    <circle cx="13" cy="13" r="8.6" fill="rgba(34,38,42,.16)" stroke="#fff" stroke-width="5.4"/>
-    <circle cx="13" cy="13" r="8.6" fill="none" stroke="#22262A" stroke-width="3"/>
+    <circle cx="13" cy="13" r="8.4" fill="#fff" stroke="#fff" stroke-width="6.6"/>
+    <circle cx="13" cy="13" r="8.4" fill="rgba(245,130,31,.38)" stroke="#22262A" stroke-width="3.4"/>
+  </symbol>
+  <!-- Tire ring with a count: several flat tires in one spot -->
+  <symbol id="i-ring-count" viewBox="0 0 26 26">
+    <circle cx="13" cy="13" r="10.4" fill="#fff" stroke="#fff" stroke-width="4.6"/>
+    <circle cx="13" cy="13" r="10.4" fill="rgba(245,130,31,.38)" stroke="#22262A" stroke-width="3"/>
+    <circle cx="13" cy="13" r="6.6" fill="#22262A"/>
+    <text x="13" y="16.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">3</text>
   </symbol>
   <!-- The mark: a work-zone warning sign -->
   <symbol id="i-mark" viewBox="0 0 48 48">
@@ -371,6 +385,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       <ul class="legend" aria-labelledby="keyTitle">
         <li><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-sign"/></svg>Spikes seen</li>
         <li><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-ring"/></svg>Flat tire, approximate spot</li>
+        <li class="key-more"><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-ring-count"/></svg>Numbered ring: several flats in one spot</li>
         <li class="key-more"><svg class="faded" viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-sign"/></svg>Faded pin: an older report</li>
       </ul>
       <p class="key-note">Click a pin to see its date.</p>
@@ -474,7 +489,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     <h3>Reading the map</h3>
     <ul class="legend">
       <li><svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><use href="#i-sign"/></svg><span><b>Spikes seen.</b> Someone saw spikes on the street and marked the spot.</span></li>
-      <li><svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><use href="#i-ring"/></svg><span><b>Flat tire.</b> A driver's best guess of where they hit something. The ring covers about half a block, and it grows when several reports land in the same place.</span></li>
+      <li><svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><use href="#i-ring"/></svg><span><b>Flat tire.</b> A driver's best guess of where they hit something. The ring covers about half a block. A number in it means that many reports landed in the same place.</span></li>
     </ul>
     <p>Pins fade as they get older. Tap one to see its date.</p>
 
@@ -633,6 +648,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 
   var canvas = L.canvas({ padding: 0.3, tolerance: 8 });
   var flatsLayer = L.layerGroup().addTo(map);
+  var countsLayer = L.layerGroup().addTo(map);
   var signsLayer = L.layerGroup().addTo(map);
   var SIGN_ICON = L.divIcon({ className: 'sign-icon', html: '<svg viewBox="0 0 26 26" aria-hidden="true"><use href="#i-sign"/></svg>', iconSize: [42, 42], iconAnchor: [21, 21], popupAnchor: [0, -10] });
   var PIN_ICON = L.divIcon({ className: 'pin-icon drop', html: '<svg viewBox="0 0 36 46" width="36" height="46" aria-hidden="true"><use href="#i-pin"/></svg>', iconSize: [36, 46], iconAnchor: [18, 46] });
@@ -732,7 +748,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   }
 
   // ---------------------------------------------------------------- drawing reports
-  function fade(days) { return days <= 2 ? 1 : days <= 7 ? 0.82 : days <= 14 ? 0.62 : days <= 30 ? 0.46 : 0.32; }
+  function fade(days) { return days <= 2 ? 1 : days <= 7 ? 0.9 : days <= 14 ? 0.76 : days <= 30 ? 0.62 : 0.5; }
   function popupOptions() {
     return {
       maxWidth: 270, minWidth: 190,
@@ -767,9 +783,14 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     return box;
   }
   function flatRadius(count, lat) {
-    var byCount = Math.min(26, 9 + 4 * Math.sqrt(count - 1));
+    var byCount = Math.min(26, 10 + 4 * Math.sqrt(count - 1));
     var byGround = Math.min(48, 28 / metersPerPixel(lat, map.getZoom()));
     return Math.max(byCount, byGround);
+  }
+  // Small rings get a solid tint. Zoomed in, a ring covers half a block, so its tint thins out to keep street names readable.
+  function flatFill(radius, strength) { return 0.38 * strength * Math.min(1, 15 / radius); }
+  function countIcon(n) {
+    return L.divIcon({ className: 'count-icon', html: '<span class="count-badge">' + (n > 99 ? '99+' : Number(n)) + '</span>', iconSize: [0, 0], iconAnchor: [0, 0] });
   }
 
   var renderQueued = false;
@@ -782,6 +803,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     if (map._popup && map.hasLayer(map._popup)) { state.dirty = true; updateStatus(); return; }
     state.dirty = false;
     flatsLayer.clearLayers();
+    countsLayer.clearLayers();
     signsLayer.clearLayers();
     var today = dayNum(state.today), opts = popupOptions(), groups = {}, order = [], shown = 0;
     state.reports.forEach(function (r) {
@@ -801,24 +823,30 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     order.forEach(function (key) {
       var list = groups[key].slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
       var o = fade(today - dayNum(list[0].date));
-      var halo = L.circleMarker([list[0].lat, list[0].lng], {
-        renderer: canvas, radius: flatRadius(list.length, list[0].lat), color: '#FFFFFF', weight: 6.5, opacity: 0.85 * o, fill: false, interactive: false
-      });
+      var spot = [list[0].lat, list[0].lng], radius = flatRadius(list.length, list[0].lat);
+      var halo = L.circleMarker(spot, { renderer: canvas, radius: radius, color: '#FFFFFF', weight: 8, opacity: 0.92 * o, fill: false, interactive: false });
       halo._count = list.length;
       flatsLayer.addLayer(halo);
-      var ring = L.circleMarker([list[0].lat, list[0].lng], {
-        renderer: canvas, radius: flatRadius(list.length, list[0].lat),
-        color: '#22262A', weight: 3, opacity: o, fillColor: '#22262A', fillOpacity: Math.min(0.42, (0.14 + 0.05 * (list.length - 1)) * o)
+      var ring = L.circleMarker(spot, {
+        renderer: canvas, radius: radius, color: '#22262A', weight: 4, opacity: o, fillColor: '#F5821F', fillOpacity: flatFill(radius, o)
       });
       ring._count = list.length;
-      ring.bindPopup(function () { return flatPopup(list); }, opts);
+      ring._strength = o;
+      // Point the popup's tip at the top of the ring, so it does not cover the count.
+      ring.bindPopup(function () { return flatPopup(list); }, Object.assign({}, opts, { offset: L.point(0, 6 - radius) }));
       flatsLayer.addLayer(ring);
+      // The badge ignores taps, so a tap on it still reaches the ring underneath.
+      if (list.length > 1) countsLayer.addLayer(L.marker(spot, { icon: countIcon(list.length), interactive: false, keyboard: false, opacity: o }));
     });
     state.shown = shown;
     updateStatus();
   }
   map.on('zoomend', function () {
-    flatsLayer.eachLayer(function (ring) { ring.setRadius(flatRadius(ring._count, ring.getLatLng().lat)); });
+    flatsLayer.eachLayer(function (ring) {
+      var radius = flatRadius(ring._count, ring.getLatLng().lat);
+      ring.setRadius(radius);
+      if (ring._strength != null) ring.setStyle({ fillOpacity: flatFill(radius, ring._strength) });
+    });
   });
   map.on('popupopen', function () { if (state.view !== 'idle') map.closePopup(); });
   map.on('popupclose', function () { if (state.dirty) setTimeout(scheduleRender, 0); });

@@ -21,7 +21,7 @@ p { margin: 14px 0 0; font-size: 39px; font-weight: 550; color: #3A4046; line-he
 <p>See where spikes were reported on Portland roads.<br>Add your own in a few seconds. No account.</p>
 <div class="key">
 <span><svg viewBox="0 0 26 26"><path d="M13 2.9 23.1 13 13 23.1 2.9 13Z" fill="#F5821F" stroke="#22262A" stroke-width="1.8" stroke-linejoin="round"/><rect x="11.8" y="7.4" width="2.4" height="7.6" rx="1.2" fill="#22262A"/><circle cx="13" cy="17.7" r="1.45" fill="#22262A"/></svg>Spikes seen</span>
-<span><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="8.6" fill="rgba(34,38,42,.16)" stroke="#22262A" stroke-width="3"/></svg>Flat tires</span>
+<span><svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="8.4" fill="rgba(245,130,31,.38)" stroke="#22262A" stroke-width="3.4"/></svg>Flat tires</span>
 </div></div></body></html>`;
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, headless: true, args: ['--no-sandbox'] });
