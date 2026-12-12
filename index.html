@@ -174,6 +174,8 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 10px; padding: 0; list-style: none; font-size: 14px; font-weight: 550; }
 .legend li { display: flex; align-items: center; gap: 6px; }
 .legend svg { flex: none; }
+.legend svg.faded { opacity: .42; }
+.key-title, .key-note, .legend li.key-more { display: none; }
 
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 10px; border: 2px solid var(--asphalt); border-radius: 11px; overflow: hidden; }
 .seg label { position: relative; display: block; }
@@ -275,6 +277,14 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   .panel { left: 16px; right: auto; bottom: 16px; width: 400px; max-height: calc(100dvh - 110px); border: 2px solid var(--asphalt); border-radius: 16px; box-shadow: var(--sign-shadow); padding: 16px; }
   .fab { bottom: 34px; right: 12px; }
   .toast { left: calc(416px + (100vw - 416px) / 2); bottom: 24px; }
+  /* Room to spare here, so the key is spelled out: a title, one pin per line, and what fading means. */
+  .key { margin: 12px 0 14px; padding: 11px 0 0; border-top: 2px solid var(--haze); }
+  .key-title { display: block; margin: 0 0 8px; font-size: 15px; font-weight: 800; line-height: 1.2; }
+  .key .legend { display: grid; gap: 7px; margin: 0; font-size: 15.5px; }
+  .key .legend li { gap: 11px; }
+  .key .legend li.key-more { display: flex; }
+  .key .legend svg { width: 26px; height: 26px; }
+  .key-note { display: block; margin: 9px 0 0; font-size: 14px; color: var(--asphalt-soft); }
   .about { align-items: center; }
   .about-card { border-bottom: 2px solid var(--asphalt); border-radius: 16px; max-height: 86vh; }
 }
@@ -356,10 +366,15 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       <h1 id="title" class="title">PDX tire spike map</h1>
       <span id="count" class="count" aria-live="polite">Loading reports…</span>
     </div>
-    <ul class="legend" aria-label="What the pins mean">
-      <li><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-sign"/></svg>Spikes seen</li>
-      <li><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-ring"/></svg>Flat tire, approximate spot</li>
-    </ul>
+    <div class="key">
+      <h2 class="key-title" id="keyTitle">Map key</h2>
+      <ul class="legend" aria-labelledby="keyTitle">
+        <li><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-sign"/></svg>Spikes seen</li>
+        <li><svg viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-ring"/></svg>Flat tire, approximate spot</li>
+        <li class="key-more"><svg class="faded" viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-sign"/></svg>Faded pin: an older report</li>
+      </ul>
+      <p class="key-note">Click a pin to see its date.</p>
+    </div>
     <div class="seg" role="radiogroup" aria-label="Show reports from">
       <label><input type="radio" name="range" value="7"><span>Past week</span></label>
       <label><input type="radio" name="range" value="30"><span>Past month</span></label>

@@ -9,5 +9,5 @@ window.SPIKE_MAP_CONFIG = {
 
   // Optional. Your discussion thread, such as your Reddit post. Pins link to it so people
   // can flag a bad report, and the confirmation screen sends photos there.
-  contactUrl: ""
+  contactUrl: "https://www.reddit.com/r/Portland/comments/1yjc2mb/map_of_the_tire_spikecaltrop_reports_view_and_add/"
 };

@@ -136,6 +136,9 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     assert.equal(i.signs, 3);
     assert.equal(i.view, 'idle');
     assert.equal(await page.locator('#preview').isHidden(), true);
+    assert.equal(await page.locator('.key-title').isHidden(), true, 'no key heading on a phone');
+    assert.deepEqual(await page.locator('.key .legend li:visible').allInnerTexts(), ['Spikes seen', 'Flat tire, approximate spot']);
+    assert.equal(await page.locator('.key-note').isHidden(), true);
     await settle(page);
     await shot(page, '01-idle');
   });
@@ -630,6 +633,13 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     near(i.pinPx.x, 416 + (1280 - 416) / 2, 1, 'pin x');
     near(i.pinPx.y, 400, 1, 'pin y');
     assert.equal(await s.page.locator('.leaflet-control-zoom').count(), 1);
+    assert.equal(await s.page.locator('.key-title').innerText(), 'Map key');
+    assert.deepEqual(await s.page.locator('.key .legend li:visible').allInnerTexts(), ['Spikes seen', 'Flat tire, approximate spot', 'Faded pin: an older report']);
+    assert.equal(await s.page.locator('.key-note').innerText(), 'Click a pin to see its date.');
+    const iconBox = await s.page.locator('.key .legend svg').first().boundingBox();
+    assert.equal(Math.round(iconBox.width), 26, 'key icons match the size of the pins on the map');
+    const panelBox = await s.page.locator('#panel').boundingBox();
+    assert.ok(panelBox.y > 80 && panelBox.y + panelBox.height <= 800 - 14, 'the taller card still fits: ' + JSON.stringify(panelBox));
     await s.page.evaluate(() => window.__spikeMap.showAt(L.latLng(45.5441, -122.66152), 14));
     await settle(s.page);
     await shot(s.page, '21-desktop');
