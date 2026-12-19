@@ -95,6 +95,39 @@ const info = page => page.evaluate(() => {
     signs: document.querySelectorAll('.sign-icon').length, count: document.querySelector('#count').textContent,
     insets: m.state.insets, pinPx: m.state.pin };
 });
+// The chart, read back from the page: one height per bar as a percent of the plot (0 where a day has no bar).
+const chart = page => page.evaluate(() => {
+  const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }; };
+  const cols = [...document.querySelectorAll('.trend-col')];
+  const panel = document.querySelector('#panel');
+  return {
+    gone: getComputedStyle(document.querySelector('#trend')).display === 'none',
+    title: document.querySelector('#trendTitle').textContent,
+    note: document.querySelector('#trendNote').textContent,
+    label: document.querySelector('#trendBody').getAttribute('aria-label'),
+    heights: cols.map(c => c.firstElementChild ? Math.round(parseFloat(c.firstElementChild.style.height)) : 0),
+    on: cols.map((c, i) => c.classList.contains('on') ? i : -1).filter(i => i >= 0),
+    barWidths: [...new Set([...document.querySelectorAll('.trend-bar')].map(b => b.getBoundingClientRect().width))],
+    plot: box(document.querySelector('#trendPlot')),
+    body: box(document.querySelector('#trendBody')),
+    labels: [...document.querySelectorAll('#trendAxis span')].map(s => Object.assign({ text: s.textContent }, box(s))),
+    table: [...document.querySelectorAll('#trendTable tbody tr')].map(r => [r.cells[0].textContent, r.cells[1].textContent]),
+    tableShown: !document.querySelector('#trendTable').hidden,
+    panelOverflow: panel.scrollHeight - panel.clientHeight
+  };
+});
+// Bars expected from a list of [days ago, reports] pairs, for a chart that is `days` bars wide and tops out at `top`.
+const bars = (days, top, pairs) => { const out = new Array(days).fill(0); for (const [ago, n] of pairs) out[days - 1 - ago] = Math.round(n / top * 100); return out; };
+const utcDay = offsetDays => new Date(pacific(offsetDays) + 'T00:00:00Z');
+const nice = offsetDays => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(utcDay(offsetDays));
+const short = offsetDays => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(utcDay(offsetDays));
+const labelsFit = c => {
+  const sorted = c.labels.slice().sort((a, b) => a.left - b.left);
+  sorted.forEach((l, i) => {
+    assert.ok(l.left >= c.plot.left - 0.5 && l.right <= c.plot.right + 0.5, `label "${l.text}" stays inside the chart: ${l.left} to ${l.right}`);
+    if (i) assert.ok(l.left - sorted[i - 1].right >= 6, `labels "${sorted[i - 1].text}" and "${l.text}" keep apart`);
+  });
+};
 const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + '.png') });
 const settle = page => page.waitForTimeout(250);
 const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: ${a} vs ${b} (tolerance ${tol})`);
@@ -147,18 +180,80 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
   await step('layout: the visible middle sits between the search bar and the panel', async () => {
     const i = await info(page);
     assert.ok(i.insets.top > 50 && i.insets.top < 90, 'top inset ' + i.insets.top);
-    assert.ok(i.insets.bottom > 150 && i.insets.bottom < 240, 'panel height ' + i.insets.bottom);
+    assert.ok(i.insets.bottom > 220 && i.insets.bottom < 290, 'panel height ' + i.insets.bottom);
     near(i.pinPx.x, 195, 1, 'pin x');
     near(i.pinPx.y, i.insets.top + (844 - i.insets.top - i.insets.bottom) / 2, 1, 'pin y');
+  });
+
+  await step('chart: one bar per day, back to the oldest report', async () => {
+    const c = await chart(page);
+    assert.equal(c.gone, false);
+    assert.equal(c.title, 'Reports by day');
+    assert.deepEqual(c.heights, bars(41, 4, [[0, 2], [1, 2], [2, 1], [3, 1], [5, 1], [9, 1], [12, 1], [20, 1], [40, 1]]));
+    assert.equal(c.note, 'Most: 2 in a day', 'two days tie, so no single day is named');
+    assert.deepEqual(c.labels.map(l => l.text), ['Today', short(7), short(14), short(21), short(28), short(35)]);
+    labelsFit(c);
+    assert.deepEqual(c.barWidths, [6], 'every bar is the same whole number of pixels wide');
+    near(c.plot.height, 28, 0.01, 'plot height on a phone');
+    assert.ok(c.body.height >= 44, 'the tap area is at least a thumb tall: ' + c.body.height);
+    assert.equal(c.label, `Bar chart: reports by day, ${short(40)} to ${short(0)}. 11 reports. The table after this chart lists them.`);
+    assert.equal(await page.locator('#trendBody').getAttribute('role'), 'img');
+    assert.equal(c.table.length, 9, 'the table lists only days with reports');
+    assert.deepEqual(c.table[0], [nice(40), '1']);
+    assert.deepEqual(c.table[8], [nice(0), '2']);
+    assert.equal(c.panelOverflow, 0, 'the hidden table does not make the panel scroll');
+  });
+
+  await step('chart: tapping a bar shows its day and count until the next tap elsewhere', async () => {
+    const cols = page.locator('.trend-col');
+    await cols.nth(40).tap();
+    let c = await chart(page);
+    assert.equal(c.note, '2 reports on ' + nice(0));
+    assert.deepEqual(c.on, [40]);
+    await cols.nth(37).tap();
+    c = await chart(page);
+    assert.equal(c.note, '1 report on ' + nice(3));
+    assert.deepEqual(c.on, [37]);
+    await page.evaluate(() => window.__spikeMap.load(true));
+    await page.waitForTimeout(200);
+    assert.deepEqual((await chart(page)).on, [37], 'a refresh with nothing new leaves the picked bar alone');
+    await cols.nth(36).tap();
+    c = await chart(page);
+    assert.equal(c.note, 'No reports on ' + nice(4));
+    assert.deepEqual(c.on, [36]);
+    await settle(page);
+    await shot(page, '01b-chart-picked');
+    // The date labels under the bars are part of the tap area.
+    const under = await cols.nth(20).boundingBox();
+    await page.touchscreen.tap(under.x + under.width / 2, c.plot.bottom + 9);
+    c = await chart(page);
+    assert.equal(c.note, '1 report on ' + nice(20));
+    const before = (await info(page)).insets.bottom;
+    await page.locator('#title').tap();
+    c = await chart(page);
+    assert.deepEqual(c.on, []);
+    assert.equal(c.note, 'Most: 2 in a day');
+    assert.equal((await info(page)).insets.bottom, before, 'picking a bar never changes the panel height');
   });
 
   await step('range filter', async () => {
     await page.locator('.seg label', { hasText: 'Past week' }).tap();
     assert.equal((await info(page)).count, '7 reports');
+    let c = await chart(page);
+    assert.deepEqual(c.heights, bars(8, 4, [[0, 2], [1, 2], [2, 1], [3, 1], [5, 1]]));
+    assert.deepEqual(c.labels.map(l => l.text), ['Today', short(2), short(4), short(6)]);
+    labelsFit(c);
+    assert.deepEqual(c.barWidths, [12], 'bars stay thin when there is room to spare');
+    assert.match(c.label, /7 reports\./);
     await page.locator('.seg label', { hasText: 'Past month' }).tap();
     assert.equal((await info(page)).count, '10 reports');
+    c = await chart(page);
+    assert.deepEqual(c.heights, bars(31, 4, [[0, 2], [1, 2], [2, 1], [3, 1], [5, 1], [9, 1], [12, 1], [20, 1]]));
+    assert.deepEqual(c.labels.map(l => l.text), ['Today', short(7), short(14), short(21), short(28)]);
+    labelsFit(c);
     await page.locator('.seg label', { hasText: 'All' }).tap();
     assert.equal((await info(page)).count, '11 reports');
+    assert.equal((await chart(page)).heights.length, 41);
   });
 
   await step('tapping a warning sign opens its details', async () => {
@@ -345,6 +440,9 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     i = await info(page);
     assert.equal(i.view, 'idle');
     assert.equal(i.count, '12 reports');
+    const c = await chart(page);
+    assert.equal(c.heights[39], 75, 'yesterday now has three of a scale of four');
+    assert.equal(c.note, 'Most: 3 on ' + nice(1), 'one busiest day gets named');
   });
 
   await step('add a sighting with spikes still there: shows the road-crew number', async () => {
@@ -381,6 +479,7 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     assert.equal(i.view, 'idle');
     assert.equal(i.signs, 4);
     assert.equal(i.count, '13 reports');
+    assert.equal((await chart(page)).heights[36], 25, 'the sighting from four days ago has its bar');
   });
 
   await step('change the spot goes back and keeps the answers', async () => {
@@ -509,10 +608,12 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     const s = await newPage(browser, base);
     await s.page.locator('#count button').waitFor();
     assert.match(await s.page.locator('#count').innerText(), /did not load/);
+    assert.equal((await chart(s.page)).gone, true, 'no chart without a list');
     await shot(s.page, '16-load-failed');
     srv.state.mode = 'ok';
     await s.page.locator('#count button').tap();
     await s.page.waitForFunction(() => /reports$/.test(document.querySelector('#count').textContent));
+    assert.equal((await chart(s.page)).gone, false);
     assert.deepEqual(s.problems.filter(p => !/500|Failed to load resource/.test(p)), []);
     await s.context.close();
   });
@@ -537,6 +638,7 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     const s = await newPage(browser, base);
     assert.equal(await s.page.locator('#preview').isVisible(), true);
     await s.page.waitForFunction(() => document.querySelector('#count').textContent === 'No reports yet');
+    assert.equal((await chart(s.page)).gone, true, 'nothing to chart yet');
     await settle(s.page);
     await shot(s.page, '17-preview-empty');
     await s.page.locator('#addBtn').tap();
@@ -550,6 +652,10 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     assert.equal(await s.page.locator('#photoPrompt a').count(), 0);
     await s.page.locator('#doneBtn').tap();
     assert.equal((await info(s.page)).count, '1 report');
+    const c = await chart(s.page);
+    assert.equal(c.gone, false);
+    assert.deepEqual(c.heights, bars(31, 4, [[0, 1]]), 'a month of days, one short bar today');
+    assert.equal(c.note, '', 'one report is not worth a "most" line');
     assert.equal(srv.state.posts.length, before);
     assert.equal(await s.page.locator('#contactP').isHidden(), true);
     assert.deepEqual(s.problems, []);
@@ -608,6 +714,15 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
 
   await step('small phone: the details form fits by scrolling and the pin stays in view', async () => {
     const s = await newPage(browser, base, { device: { ...PHONE, viewport: { width: 360, height: 640 } } });
+    await s.page.waitForFunction(() => /reports$/.test(document.querySelector('#count').textContent));
+    const small = await chart(s.page);
+    assert.equal(small.gone, false, 'the chart still fits here');
+    labelsFit(small);
+    assert.equal(small.barWidths.length, 1);
+    const idle = await info(s.page);
+    assert.ok(640 - idle.insets.top - idle.insets.bottom >= 300, 'the map keeps at least 300px: ' + JSON.stringify(idle.insets));
+    await settle(s.page);
+    await shot(s.page, '18a-small-idle');
     await s.page.locator('#addBtn').tap();
     await s.page.evaluate(() => window.__spikeMap.showAt(L.latLng(45.5462, -122.6614), 17));
     await settle(s.page);
@@ -629,6 +744,18 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     await s.context.close();
   });
 
+  await step('short screen: the chart steps aside so the map keeps its room', async () => {
+    const s = await newPage(browser, base, { device: { ...PHONE, viewport: { width: 360, height: 560 } } });
+    await s.page.waitForFunction(() => /reports$/.test(document.querySelector('#count').textContent));
+    assert.equal((await chart(s.page)).gone, true);
+    const i = await info(s.page);
+    assert.ok(i.insets.bottom < 210, 'the panel stays compact: ' + i.insets.bottom);
+    await settle(s.page);
+    await shot(s.page, '20a-short-idle');
+    assert.deepEqual(s.problems, []);
+    await s.context.close();
+  });
+
   await step('desktop: panel floats left, map centre shifts right of it', async () => {
     const s = await newPage(browser, base, { device: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } });
     await s.page.waitForFunction(() => /reports$/.test(document.querySelector('#count').textContent));
@@ -645,6 +772,57 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     assert.equal(Math.round(iconBox.width), 26, 'key icons match the size of the pins on the map');
     const panelBox = await s.page.locator('#panel').boundingBox();
     assert.ok(panelBox.y > 80 && panelBox.y + panelBox.height <= 800 - 14, 'the taller card still fits: ' + JSON.stringify(panelBox));
+
+    // The chart: hover a bar with the mouse, or walk the bars with the arrow keys.
+    const dates = sheet().rows.slice(1).filter(r => !String(r[9] || '').trim()).map(r => r[3]);
+    const onDay = ago => dates.filter(d => d === pacific(ago)).length;
+    const said = n => n === 0 ? 'No reports' : n === 1 ? '1 report' : n + ' reports';
+    let c = await chart(s.page);
+    assert.equal(c.gone, false);
+    near(c.plot.height, 44, 0.01, 'plot height in the card');
+    assert.equal(c.heights.length, 41);
+    assert.equal(c.barWidths.length, 1, 'bars share one width: ' + c.barWidths);
+    assert.equal(c.barWidths[0], Math.round(c.barWidths[0]));
+    labelsFit(c);
+    assert.equal(c.panelOverflow, 0);
+    assert.equal(c.table.reduce((sum, row) => sum + Number(row[1]), 0), i.reports, 'the table adds up to the count');
+    const resting = c.note;
+    assert.match(resting, /^Most: \d+ /);
+    const cols = s.page.locator('.trend-col');
+    await cols.nth(40).hover();
+    c = await chart(s.page);
+    assert.equal(c.note, said(onDay(0)) + ' on ' + nice(0));
+    assert.deepEqual(c.on, [40]);
+    await cols.nth(34).hover();
+    assert.equal((await chart(s.page)).note, said(onDay(6)) + ' on ' + nice(6));
+    await s.page.mouse.move(900, 300);
+    c = await chart(s.page);
+    assert.deepEqual(c.on, [], 'moving off the chart lets go');
+    assert.equal(c.note, resting);
+    await s.page.focus('#locateBtn');
+    await s.page.keyboard.press('Tab');
+    assert.equal(await s.page.evaluate(() => document.activeElement.id), 'trendBody', 'the chart is one stop in the tab order');
+    c = await chart(s.page);
+    assert.deepEqual(c.on, [40], 'the keyboard starts on today');
+    assert.equal(c.note, said(onDay(0)) + ' on ' + nice(0));
+    await s.page.keyboard.press('ArrowLeft');
+    await s.page.keyboard.press('ArrowLeft');
+    assert.equal((await chart(s.page)).note, said(onDay(2)) + ' on ' + nice(2));
+    await s.page.keyboard.press('Home');
+    assert.equal((await chart(s.page)).note, said(onDay(40)) + ' on ' + nice(40));
+    await s.page.keyboard.press('ArrowLeft');
+    assert.deepEqual((await chart(s.page)).on, [0], 'stops at the first bar');
+    await s.page.keyboard.press('End');
+    await s.page.keyboard.press('ArrowRight');
+    assert.deepEqual((await chart(s.page)).on, [40], 'stops at the last bar');
+    await s.page.keyboard.press('ArrowLeft');
+    await settle(s.page);
+    await shot(s.page, '21b-desktop-chart-keyboard');
+    await s.page.keyboard.press('Tab');
+    c = await chart(s.page);
+    assert.deepEqual(c.on, []);
+    assert.equal(c.note, resting);
+    assert.equal(await s.page.evaluate(() => document.activeElement.name), 'range', 'the range buttons come next');
     await s.page.evaluate(() => window.__spikeMap.showAt(L.latLng(45.5441, -122.66152), 14));
     await settle(s.page);
     await shot(s.page, '21-desktop');
@@ -653,6 +831,92 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     await shot(s.page, '22-desktop-place');
     assert.deepEqual(s.problems, []);
     await s.context.close();
+  });
+
+  await step('chart: holds its place while the first list loads, so the panel does not jump', async () => {
+    srv.state.mode = 'slow';
+    const s = await newPage(browser, base);
+    assert.equal(await s.page.locator('#count').innerText(), 'Loading reports…');
+    let c = await chart(s.page);
+    assert.equal(c.gone, false);
+    assert.deepEqual(c.heights, bars(31, 4, []), 'an empty month of days to start');
+    assert.match(c.label, /Loading\.$/);
+    const waiting = (await info(s.page)).insets.bottom;
+    await s.page.waitForFunction(() => /reports$/.test(document.querySelector('#count').textContent), null, { timeout: 15000 });
+    srv.state.mode = 'ok';
+    await settle(s.page);
+    c = await chart(s.page);
+    assert.ok(c.heights.some(h => h > 0), 'bars arrive with the list');
+    assert.match(c.label, /\d+ reports\. The table after this chart lists them\.$/);
+    assert.equal((await info(s.page)).insets.bottom, waiting);
+    assert.deepEqual(s.problems, []);
+    await s.context.close();
+  });
+
+  await step('chart: a long history switches to one bar per week', async () => {
+    sheet().rows.push(['rold001', '2026-12-06 10:00:00', 'flat_tire', pacific(75), '', '', 45.5300, -122.6400, 'dseed00000', '']);
+    srv.state.env.call('refreshMapNow');
+    const s = await newPage(browser, base, { device: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } });
+    await s.page.waitForFunction(() => /reports$/.test(document.querySelector('#count').textContent));
+    const total = (await info(s.page)).reports;
+    let c = await chart(s.page);
+    assert.equal(c.title, 'Reports by week');
+    assert.equal(c.heights.length, 11, '76 days fold into 11 weeks');
+    assert.deepEqual(c.table[0], [`${short(76)} to ${short(70)}`, '1']);
+    assert.equal(c.table.reduce((sum, row) => sum + Number(row[1]), 0), total);
+    assert.equal(c.labels[0].text, short(6), 'the newest bar is labeled with the day its week starts');
+    labelsFit(c);
+    assert.equal(c.label, `Bar chart: reports by week, ${short(76)} to ${short(0)}. ${total} reports. The table after this chart lists them.`);
+    await s.page.locator('.trend-col').nth(0).hover();
+    assert.equal((await chart(s.page)).note, `1 report from ${short(76)} to ${short(70)}`);
+    await settle(s.page);
+    await shot(s.page, '23-desktop-chart-weekly');
+
+    // The pointer is still on that bar. A refresh that changes its count keeps it picked and updates the line.
+    sheet().rows.push(['rold002', '2026-12-06 10:00:00', 'flat_tire', pacific(72), '', '', 45.5310, -122.6400, 'dseed00000', '']);
+    srv.state.env.call('refreshMapNow');
+    await s.page.evaluate(() => window.__spikeMap.load(true));
+    await s.page.waitForFunction(n => window.__spikeMap.state.reports.length === n + 1, total);
+    await s.page.waitForTimeout(150);
+    c = await chart(s.page);
+    assert.deepEqual(c.on, [0]);
+    assert.equal(c.note, `2 reports from ${short(76)} to ${short(70)}`);
+
+    await s.page.locator('.seg label', { hasText: 'Past month' }).click();
+    c = await chart(s.page);
+    assert.equal(c.title, 'Reports by day');
+    assert.equal(c.heights.length, 31);
+    assert.deepEqual(c.on, [], 'a new range starts with nothing picked');
+    assert.deepEqual(s.problems, []);
+    await s.context.close();
+    const rows = sheet().rows;
+    for (const id of ['rold001', 'rold002']) rows.splice(rows.findIndex(r => r[0] === id), 1);
+    srv.state.env.call('refreshMapNow');
+  });
+
+  await step('chart: a quiet range keeps its frame and shows an empty baseline', async () => {
+    const keep = sheet().rows.splice(1);
+    sheet().rows.push(['rquiet1', '2026-12-06 10:00:00', 'flat_tire', pacific(12), '', '', 45.5300, -122.6400, 'dseed00000', '']);
+    srv.state.env.call('refreshMapNow');
+    const s = await newPage(browser, base);
+    await s.page.waitForFunction(() => /report$/.test(document.querySelector('#count').textContent));
+    const tall = (await info(s.page)).insets.bottom;
+    await s.page.locator('.seg label', { hasText: 'Past week' }).tap();
+    assert.equal((await info(s.page)).count, 'None in this range');
+    const c = await chart(s.page);
+    assert.equal(c.gone, false);
+    assert.deepEqual(c.heights, bars(8, 4, []));
+    assert.equal(c.note, '');
+    assert.equal(c.tableShown, false);
+    assert.equal(c.label, `Bar chart: reports by day, ${short(7)} to ${short(0)}. No reports.`);
+    assert.equal((await info(s.page)).insets.bottom, tall, 'the panel does not jump when a range is empty');
+    await settle(s.page);
+    await shot(s.page, '24-chart-quiet-week');
+    assert.deepEqual(s.problems, []);
+    await s.context.close();
+    sheet().rows.splice(1);
+    for (const row of keep) sheet().rows.push(row);
+    srv.state.env.call('refreshMapNow');
   });
 
   await step('with motion allowed, the same add flow still lands on the chosen spot', async () => {

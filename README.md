@@ -9,6 +9,7 @@ A public map where anyone can mark where they saw tire spikes (caltrops) on Port
 - The map page is a static site on GitHub Pages. It is `index.html` plus `config.js`.
 - Reports are stored as rows in one Google Sheet. A small script attached to that sheet (`google-apps-script/Code.gs`) is the only way in. Visitors can add a row and read the list. They cannot edit or delete anything.
 - Whoever owns the sheet moderates by editing it, including from the Google Sheets app on a phone.
+- Under the map key, a small bar chart counts reports by the day they happened. It follows the same Past week, Past month, All buttons as the map. Phones with short screens skip it to leave room for the map.
 - Every report gets a short code, such as `r4k2m9`. The person sees it right after adding, and anyone sees it by tapping the pin. The map takes no photo uploads. It points people to your discussion thread instead, where a photo plus the code ties it to a pin.
 
 Until the sheet is connected, the page runs in preview mode: it works, shows a yellow "Preview only" strip, and saves nothing.

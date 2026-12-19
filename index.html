@@ -184,6 +184,32 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 .legend svg.faded { opacity: .5; }
 .key-title, .key-note, .legend li.key-more { display: none; }
 
+/* Reports by day: thin bars on one baseline. The range buttons right under it scope the bars and the map together. */
+.trend { margin: 0 0 8px; }
+.trend-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.trend-title { flex: none; margin: 0; font-size: 13.5px; font-weight: 800; line-height: 1.25; }
+.trend-note { min-width: 0; margin: 0; font-size: 13px; font-weight: 500; line-height: 1.25; color: var(--asphalt-soft); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trend-note b { font-weight: 750; color: var(--asphalt); }
+.trend-body { margin-top: 3px; border-radius: 3px; touch-action: pan-y; }
+.trend-plot { display: flex; height: 28px; border-bottom: 1px solid var(--line); }
+.trend-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.trend-col.on { background: var(--haze); }
+/* The darker work-zone orange: it holds 3:1 against the white panel, which the button orange does not. */
+.trend-bar { display: block; width: var(--bw, calc(100% - 2px)); max-width: 12px; min-height: 3px; background: var(--workzone-press); border-radius: var(--br, 3px) var(--br, 3px) 0 0; }
+.trend-col.on .trend-bar { background: var(--asphalt); }
+.trend-axis { position: relative; height: 16px; font-size: 11.5px; font-weight: 550; line-height: 1; color: var(--asphalt-soft); }
+.trend-axis span { position: absolute; top: 5px; transform: translateX(-50%); white-space: nowrap; }
+.trend-axis span.end { transform: none; }
+.trend-axis i { position: absolute; top: 0; width: 1px; height: 3px; margin-left: -.5px; background: var(--line); }
+/* Short screens keep the room for the map. */
+@media (max-height: 600px) { .trend { display: none; } }
+/* High-contrast modes drop background colors, so the bars and the picked range are told to keep a system one. */
+@media (forced-colors: active) {
+  .trend-bar { forced-color-adjust: none; background: CanvasText; }
+  .trend-col.on .trend-bar { background: Highlight; }
+  .seg input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 10px; border: 2px solid var(--asphalt); border-radius: 11px; overflow: hidden; }
 .seg label { position: relative; display: block; }
 .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -292,6 +318,12 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   .key .legend li.key-more { display: flex; }
   .key .legend svg { width: 26px; height: 26px; }
   .key-note { display: block; margin: 9px 0 0; font-size: 14px; color: var(--asphalt-soft); }
+  .trend { margin: 0 0 12px; padding: 11px 0 0; border-top: 2px solid var(--haze); }
+  .trend-title { font-size: 15px; }
+  .trend-note { font-size: 13.5px; }
+  .trend-body { margin-top: 7px; }
+  .trend-plot { height: 44px; }
+  .trend-axis { height: 18px; font-size: 12px; }
   .about { align-items: center; }
   .about-card { border-bottom: 2px solid var(--asphalt); border-radius: 16px; max-height: 86vh; }
 }
@@ -389,6 +421,17 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
         <li class="key-more"><svg class="faded" viewBox="0 0 26 26" width="20" height="20" aria-hidden="true"><use href="#i-sign"/></svg>Faded pin: an older report</li>
       </ul>
       <p class="key-note">Click a pin to see its date.</p>
+    </div>
+    <div class="trend" id="trend">
+      <div class="trend-head">
+        <h2 class="trend-title" id="trendTitle">Reports by day</h2>
+        <p class="trend-note" id="trendNote"></p>
+      </div>
+      <div class="trend-body" id="trendBody" role="img" tabindex="0" aria-label="Bar chart of reports by day">
+        <div class="trend-plot" id="trendPlot"></div>
+        <div class="trend-axis" id="trendAxis"></div>
+      </div>
+      <div class="vh"><table id="trendTable"></table></div>
     </div>
     <div class="seg" role="radiogroup" aria-label="Show reports from">
       <label><input type="radio" name="range" value="7"><span>Past week</span></label>
@@ -492,6 +535,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       <li><svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><use href="#i-ring"/></svg><span><b>Flat tire.</b> A driver's best guess of where they hit something. The ring covers about half a block. A number in it means that many reports landed in the same place.</span></li>
     </ul>
     <p>Pins fade as they get older. Tap one to see its date.</p>
+    <p>The bar chart counts reports by the day they happened, not the day they were added. Tap a bar to see its date and count.</p>
 
     <h3>What this map is not</h3>
     <p>Nobody checks a report before it appears, so read one pin as a tip and a cluster as a pattern. Adding a pin here is not a police report. The map is run by a volunteer, not by the City or the police.</p>
@@ -572,7 +616,10 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   function dayNum(ymd) { var p = ymd.split('-'); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000); }
   function ymdFromDayNum(n) { var d = new Date(n * 86400000); return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()); }
   var dayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-  function niceDate(ymd) { return dayFormat.format(new Date(dayNum(ymd) * 86400000)); }
+  var shortFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  function niceDay(n) { return dayFormat.format(new Date(n * 86400000)); }
+  function shortDay(n) { return shortFormat.format(new Date(n * 86400000)); }
+  function niceDate(ymd) { return niceDay(dayNum(ymd)); }
   function ago(days) { return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days + ' days ago'; }
   function whenLine(r) {
     var days = dayNum(state.today) - dayNum(r.date);
@@ -611,6 +658,8 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   var topEl = $('#top'), panelEl = $('#panel'), crosshair = $('#crosshair'), toastEl = $('#toast');
   var qEl = $('#q'), suggestEl = $('#suggest'), searchBtn = $('#searchBtn'), locateBtn = $('#locateBtn');
   var countEl = $('#count'), addBtn = $('#addBtn');
+  var trendEl = $('#trend'), trendBody = $('#trendBody'), trendPlot = $('#trendPlot'), trendAxis = $('#trendAxis');
+  var trendNote = $('#trendNote'), trendTable = $('#trendTable');
 
   // ---------------------------------------------------------------- map
   var B = CFG.bounds;
@@ -839,6 +888,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       if (list.length > 1) countsLayer.addLayer(L.marker(spot, { icon: countIcon(list.length), interactive: false, keyboard: false, opacity: o }));
     });
     state.shown = shown;
+    renderTrend();
     updateStatus();
   }
   map.on('zoomend', function () {
@@ -850,6 +900,161 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   });
   map.on('popupopen', function () { if (state.view !== 'idle') map.closePopup(); });
   map.on('popupclose', function () { if (state.dirty) setTimeout(scheduleRender, 0); });
+
+  // ---------------------------------------------------------------- reports by day
+  // One bar per day, counted by the day it happened, over the same range the map is showing.
+  // "All" reaches back to the oldest report and never shows less than the past month.
+  // A long stretch switches to one bar per week, so the bars stay wide enough to read.
+  var trend = { bins: [], step: 1, max: 0, sel: -1, drawn: '' };
+
+  function trendData() {
+    var today = dayNum(state.today), span = state.days || 30, ages = [];
+    state.reports.forEach(function (r) {
+      var age = Math.max(0, today - dayNum(r.date));
+      if (state.days && age > state.days) return;
+      ages.push(age);
+      if (age > span) span = age;
+    });
+    var days = span + 1;
+    var step = days <= 62 ? 1 : days <= 434 ? 7 : Math.ceil(days / 62);
+    var n = Math.ceil(days / step), bins = [], max = 0;
+    for (var i = 0; i < n; i++) {
+      var newest = today - (n - 1 - i) * step;
+      bins.push({ from: newest - step + 1, to: newest, count: 0 });
+    }
+    ages.forEach(function (age) {
+      var bin = bins[n - 1 - Math.floor(age / step)];
+      bin.count++;
+      if (bin.count > max) max = bin.count;
+    });
+    return { bins: bins, step: step, max: max, total: ages.length };
+  }
+  function trendCount(n) { return n === 0 ? 'No reports' : n === 1 ? '1 report' : n + ' reports'; }
+  function trendDates(bin) { return trend.step === 1 ? niceDay(bin.to) : shortDay(bin.from) + ' to ' + shortDay(bin.to); }
+  function trendWhere(bin) { return (trend.step === 1 ? ' on ' : ' from ') + trendDates(bin); }
+
+  function renderTrend() {
+    var data = trendData(), bins = data.bins, n = bins.length;
+    var key = data.step + ':' + bins[0].from + ':' + bins.map(function (b) { return b.count; }).join(',');
+    if (key === trend.drawn) return;
+    var held = trend.bins[trend.sel], heldFrom = held && trend.step === data.step ? held.from : null;
+    trend.drawn = key; trend.bins = bins; trend.step = data.step; trend.max = data.max; trend.sel = -1;
+
+    var title = data.step === 1 ? 'Reports by day' : data.step === 7 ? 'Reports by week' : 'Reports over time';
+    var range = shortDay(bins[0].from) + ' to ' + shortDay(bins[n - 1].to);
+    $('#trendTitle').textContent = title;
+
+    // The scale never tops out below four, so a lone report reads as small, not as a spike.
+    var top = Math.max(4, data.max);
+    trendPlot.textContent = '';
+    bins.forEach(function (bin, i) {
+      var col = el('span', { class: 'trend-col' });
+      if (bin.count) {
+        var bar = el('span', { class: 'trend-bar' });
+        bar.style.height = (bin.count / top * 100).toFixed(2) + '%';
+        col.appendChild(bar);
+      }
+      if (bin.from === heldFrom) { trend.sel = i; col.classList.add('on'); }
+      trendPlot.appendChild(col);
+    });
+    sizeTrend();
+
+    // Date labels count back from the newest bar, far enough apart that they cannot touch on a narrow phone.
+    var need = n * 48 / 320;
+    var every = (data.step === 1 ? [1, 2, 7, 14, 28] : [1, 2, 4, 8, 13, 26]).filter(function (s) { return s >= need; })[0] || Math.ceil(need);
+    trendAxis.textContent = '';
+    for (var i = n - 1; i >= 0; i -= every) {
+      var mid = (i + 0.5) / n * 100;
+      if (i < n - 1 && mid < 7) break;
+      var label = el('span', { text: data.step === 1 && i === n - 1 ? 'Today' : shortDay(bins[i].from) });
+      if (i === n - 1) {
+        // Under its bar when there is room, otherwise flush with the right edge.
+        label.className = 'end';
+        label.style.right = '0';
+        label.style.right = 'max(0px, calc(' + (100 - mid).toFixed(2) + '% - 19px))';
+      } else {
+        label.style.left = mid.toFixed(2) + '%';
+      }
+      var tick = el('i');
+      tick.style.left = mid.toFixed(2) + '%';
+      trendAxis.appendChild(tick);
+      trendAxis.appendChild(label);
+    }
+
+    // The same numbers as a table, for screen readers.
+    trendBody.setAttribute('aria-label', 'Bar chart: ' + title.toLowerCase() + ', ' + range + '. ' +
+      (!state.loaded ? 'Loading.' : trendCount(data.total) + '.' + (data.total ? ' The table after this chart lists them.' : '')));
+    trendTable.textContent = '';
+    trendTable.hidden = !data.total;
+    trendTable.appendChild(el('caption', { text: title + ', ' + range + '. Dates with no reports are left out.' }));
+    trendTable.appendChild(el('thead', null, [el('tr', null, [el('th', { scope: 'col', text: data.step === 1 ? 'Day' : 'Dates' }), el('th', { scope: 'col', text: 'Reports' })])]));
+    var rows = el('tbody');
+    bins.forEach(function (bin) {
+      if (bin.count) rows.appendChild(el('tr', null, [el('th', { scope: 'row', text: trendDates(bin) }), el('td', { text: String(bin.count) })]));
+    });
+    trendTable.appendChild(rows);
+    setTrendNote();
+  }
+  // Whole-pixel widths keep every bar the same width. What is left over goes to the gaps.
+  function sizeTrend() {
+    var n = trend.bins.length, width = trendPlot.clientWidth;
+    if (!n || !width) return;
+    var bar = Math.max(1, Math.min(12, Math.floor(width / n) - 2));
+    trendPlot.style.setProperty('--bw', bar + 'px');
+    trendPlot.style.setProperty('--br', Math.max(1, Math.min(4, Math.round(bar / 3))) + 'px');
+  }
+  // The line beside the title: the picked bar's count and date, or else the busiest bar.
+  function setTrendNote() {
+    trendNote.textContent = '';
+    var bin = trend.bins[trend.sel];
+    if (bin) {
+      trendNote.appendChild(el('b', { text: trendCount(bin.count) }));
+      trendNote.appendChild(document.createTextNode(trendWhere(bin)));
+      return;
+    }
+    if (trend.max < 2) return;
+    var peaks = trend.bins.filter(function (b) { return b.count === trend.max; });
+    trendNote.appendChild(document.createTextNode('Most: '));
+    trendNote.appendChild(el('b', { text: String(trend.max) }));
+    trendNote.appendChild(document.createTextNode(peaks.length === 1 ? trendWhere(peaks[0]) : trend.step === 1 ? ' in a day' : trend.step === 7 ? ' in a week' : ''));
+  }
+  function pickTrend(i) {
+    if (i === trend.sel) return;
+    var cols = trendPlot.children;
+    if (cols[trend.sel]) cols[trend.sel].classList.remove('on');
+    trend.sel = i;
+    if (cols[i]) cols[i].classList.add('on');
+    setTrendNote();
+  }
+  // A bar answers to its whole column, date labels included, so a thumb does not have to land on a thin bar.
+  function trendAt(x) {
+    var box = trendPlot.getBoundingClientRect(), n = trend.bins.length;
+    if (!n || !box.width) return -1;
+    return Math.max(0, Math.min(n - 1, Math.floor((x - box.left) / box.width * n)));
+  }
+  trendBody.addEventListener('pointerdown', function (ev) { pickTrend(trendAt(ev.clientX)); });
+  trendBody.addEventListener('pointermove', function (ev) { pickTrend(trendAt(ev.clientX)); });
+  trendBody.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'mouse') pickTrend(-1); });
+  // A tap stays picked until the next tap somewhere else.
+  document.addEventListener('pointerdown', function (ev) { if (trend.sel >= 0 && !trendBody.contains(ev.target)) pickTrend(-1); }, true);
+  // With the keyboard: Tab lands on the newest bar, the arrow keys walk the rest.
+  trendBody.addEventListener('focus', function () {
+    var byKeyboard = false;
+    try { byKeyboard = trendBody.matches(':focus-visible'); } catch (e) {}
+    if (byKeyboard && trend.sel < 0) pickTrend(trend.bins.length - 1);
+  });
+  trendBody.addEventListener('blur', function () { pickTrend(-1); });
+  trendBody.addEventListener('keydown', function (ev) {
+    var n = trend.bins.length, i = trend.sel;
+    if (!n) return;
+    if (ev.key === 'ArrowLeft') i = i < 0 ? n - 1 : Math.max(0, i - 1);
+    else if (ev.key === 'ArrowRight') i = i < 0 ? n - 1 : Math.min(n - 1, i + 1);
+    else if (ev.key === 'Home') i = 0;
+    else if (ev.key === 'End') i = n - 1;
+    else return;
+    ev.preventDefault();
+    pickTrend(i);
+  });
 
   function updateStatus() {
     countEl.textContent = '';
@@ -868,6 +1073,8 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     }
     addBtn.disabled = !state.accepting;
     addBtn.textContent = state.accepting ? 'Add a report' : 'New reports are paused';
+    // The chart holds its place while the first list loads, then steps aside if there is nothing to chart.
+    trendEl.hidden = !state.reports.length && (state.loaded || state.loadError);
   }
 
   // ---------------------------------------------------------------- notices and toasts
@@ -1308,6 +1515,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     var ro = new ResizeObserver(function () { layout(); });
     ro.observe(panelEl);
     ro.observe(topEl);
+    new ResizeObserver(sizeTrend).observe(trendPlot);
   }
   window.addEventListener('resize', function () { setTimeout(layout, 60); });
   window.addEventListener('orientationchange', function () { setTimeout(layout, 250); });
@@ -1323,6 +1531,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       }
     } catch (e) {}
   }
+  renderTrend();
   updateStatus();
   load(false);
   setInterval(function () {
