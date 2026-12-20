@@ -1068,58 +1068,86 @@ const near = (a, b, tol, label) => assert.ok(Math.abs(a - b) <= tol, `${label}: 
     await s.context.close();
   });
 
-  await step('chart: a picked day that is off screen brings the map to it, without zooming in', async () => {
-    // Its own small sheet: one flat tire twenty days ago, two reports today about 600 metres apart, and one yesterday at a spot today shares.
+  await step('chart: picking a day moves the map to where that day\'s reports are, and never zooms in', async () => {
+    // Its own small sheet. Twenty days ago: one flat tire. Today: two reports about 600 metres apart. Yesterday: one, at a spot today shares.
+    // Five days ago: six close together in the east and two stragglers 13 km to the west.
     const keep = sheet().rows.splice(1);
     const far = [45.5290, -122.6603], signToday = [45.5535, -122.6615], shared = [45.5480, -122.6617];
-    [['rview01', 'flat_tire', 20, far], ['rview02', 'spikes_seen', 0, signToday], ['rview03', 'flat_tire', 0, shared], ['rview04', 'flat_tire', 1, shared]]
-      .forEach(r => sheet().rows.push([r[0], '2026-12-06 10:00:00', r[1], pacific(r[2]), '', '', r[3][0], r[3][1], 'dseed00000', '']));
+    const cluster = [[45.5000, -122.5800], [45.5010, -122.5790], [45.5020, -122.5810], [45.4990, -122.5805], [45.5005, -122.5820], [45.5015, -122.5795]];
+    const stragglers = [[45.5000, -122.7500], [45.5010, -122.7510]];
+    const rows = [['flat_tire', 20, far], ['spikes_seen', 0, signToday], ['flat_tire', 0, shared], ['flat_tire', 1, shared]]
+      .concat(cluster.map(spot => ['spikes_seen', 5, spot]), stragglers.map(spot => ['spikes_seen', 5, spot]));
+    rows.forEach((r, n) => sheet().rows.push(['rview' + String(n).padStart(2, '0'), '2026-12-06 10:00:00', r[0], pacific(r[1]), '', '', r[2][0], r[2][1], 'dseed00000', '']));
     srv.state.env.call('refreshMapNow');
     const s = await newPage(browser, base);
-    await s.page.waitForFunction(() => document.querySelector('#count').textContent === '4 reports');
+    await s.page.waitForFunction(() => document.querySelector('#count').textContent === '12 reports');
     const cols = s.page.locator('.trend-col');
     assert.equal(await cols.count(), 31);
-    const look = (lat, lng, zoom) => s.page.evaluate(([lat, lng, zoom]) => window.__spikeMap.showAt(window.L.latLng(lat, lng), zoom, true), [lat, lng, zoom]);
+    const look = async (lat, lng, zoom) => {
+      await s.page.evaluate(([lat, lng, zoom]) => window.__spikeMap.showAt(window.L.latLng(lat, lng), zoom, true), [lat, lng, zoom]);
+      await settle(s.page);
+    };
     const open = async spot => (await onScreen(s.page, spot[0], spot[1])).open;
+    const tap = async bar => { await cols.nth(bar).tap(); await settle(s.page); return info(s.page); };
+    const letGo = () => s.page.locator('#trendOnly').tap();
 
-    // Zoomed in on a corner of town with no reports.
+    // Zoomed in on a corner of town with no reports: the map goes to the picked day, at the same zoom.
     await look(45.5800, -122.7400, 15);
-    await settle(s.page);
     assert.equal(await open(far), false);
-    await cols.nth(10).tap();                     // twenty days ago
-    await settle(s.page);
-    let i = await info(s.page);
-    assert.equal(i.count, '1 of 4 reports');
+    let i = await tap(10);                        // twenty days ago
+    assert.equal(i.count, '1 of 12 reports');
     assert.equal(i.zoom, 15, 'one spot needs no zooming');
-    assert.equal(await open(far), true, 'the map moved to that day\'s report');
+    assert.equal(await open(far), true);
 
     // Today's two reports are both out of view from here. They fit at this zoom, so the map only slides.
     assert.deepEqual([await open(signToday), await open(shared)], [false, false]);
-    await cols.nth(30).tap();
-    await settle(s.page);
-    i = await info(s.page);
-    assert.equal(i.count, '2 of 4 reports');
+    i = await tap(30);
+    assert.equal(i.count, '2 of 12 reports');
     assert.equal(i.zoom, 15);
     assert.deepEqual([await open(signToday), await open(shared)], [true, true]);
 
     // Yesterday's flat tire is at a spot already in view, so the map stays where it is.
-    const before = i.centre;
-    await cols.nth(29).tap();
-    await settle(s.page);
-    i = await info(s.page);
-    assert.equal(i.count, '1 of 4 reports');
-    assert.deepEqual(i.centre, before, 'that day\'s report was already on screen');
+    let before = i.centre;
+    i = await tap(29);
+    assert.equal(i.count, '1 of 12 reports');
+    assert.deepEqual(i.centre, before);
 
-    // From close in and far away, it zooms out just enough to fit both of today's reports.
-    await s.page.locator('#trendOnly').tap();
+    // From close in and far away, it zooms out just far enough to hold both of today's reports.
+    await letGo();
     await look(45.5800, -122.7400, 18);
-    await settle(s.page);
-    await cols.nth(30).tap();
-    await settle(s.page);
-    i = await info(s.page);
+    i = await tap(30);
     assert.equal(i.zoom, 16, 'the closest zoom that shows both');
     assert.deepEqual([await open(signToday), await open(shared)], [true, true]);
+
+    // Zoomed in on a street with one of today's two reports in sight: the close-up is kept.
+    await letGo();
+    await look(signToday[0], signToday[1], 17);
+    assert.deepEqual([await open(signToday), await open(shared)], [true, false]);
+    before = (await info(s.page)).centre;
+    i = await tap(30);
+    assert.equal(i.zoom, 17);
+    assert.deepEqual(i.centre, before, 'one pin in sight is enough when zoomed in');
+
+    // At the opening zoom the whole day is wanted: with only one of the two in sight, the map slides to show both.
+    await letGo();
+    await look(45.5776, -122.6615, 13);
+    assert.deepEqual([await open(signToday), await open(shared)], [true, false]);
+    i = await tap(30);
+    assert.equal(i.zoom, 13);
+    assert.deepEqual([await open(signToday), await open(shared)], [true, true]);
+
+    // A big day with two stragglers: the map goes to where most of it is and does not zoom out to chase the rest.
+    i = await tap(25);
+    assert.equal(i.count, '8 of 12 reports');
+    assert.equal(i.zoom, 13, 'six of eight is enough to stay at this zoom');
+    for (const spot of cluster) assert.equal(await open(spot), true, 'cluster report in view: ' + spot);
+    for (const spot of stragglers) assert.equal(await open(spot), false);
     await shot(s.page, '25-chart-day-brought-into-view');
+    before = i.centre;
+    await cols.nth(25).tap();
+    await cols.nth(25).tap();
+    await settle(s.page);
+    assert.deepEqual((await info(s.page)).centre, before, 'picking it again with most of it in view moves nothing');
     assert.deepEqual(s.problems, []);
     await s.context.close();
     sheet().rows.splice(1);

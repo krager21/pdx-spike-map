@@ -1091,7 +1091,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     paintTrend();
   }
   // Leaves one bar's reports on the map, or every bar's with -1.
-  // `settled` marks a finished pick: if none of that bar's reports are in view, the map moves to them.
+  // `settled` marks a finished pick: the map may then move to where that bar's reports are.
   function pickOnly(i, settled) {
     var bin = trend.bins[i] || null;
     if ((bin ? i : -1) !== onlyIndex()) {
@@ -1102,8 +1102,10 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     }
     if (settled && bin) revealOnly();
   }
-  // The map shifts, and zooms out if it has to, until the picked bar's reports are all in view. It never zooms in.
-  // It stays put when at least one of them is already on screen, so a close-up view is not thrown away.
+  // A finished pick should put that bar's reports in front of the reader, and a day's reports rarely fit one screen.
+  // Zoomed in closer than the opening view, the map stays put as long as one of them is in sight.
+  // Otherwise it finds the closest view, no closer than now, that holds at least three in four of them
+  // (all of them when there are five or fewer) and goes there. A straggler far from the rest stays off screen.
   function revealOnly() {
     if (map._animatingZoom) { map.once('zoomend', revealOnly); return; }
     var only = trend.bins[onlyIndex()];
@@ -1114,16 +1116,43 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       if (day != null && day >= only.from && day <= only.to) spots.push(L.latLng(r.lat, r.lng));
     });
     if (!spots.length) return;
-    var size = map.getSize(), ins = state.insets, edge = 24;
-    var inView = spots.some(function (ll) {
+    // The part of the map the panel and the search bar leave open, less a margin so a pin is not cut by an edge.
+    var size = map.getSize(), ins = state.insets, edge = 30;
+    var wide = size.x - ins.left - 2 * edge, tall = size.y - ins.top - ins.bottom - 2 * edge;
+    if (wide < 40 || tall < 40) return;
+    var seen = spots.filter(function (ll) {
       var p = map.latLngToContainerPoint(ll);
       return p.x >= ins.left + edge && p.x <= size.x - edge && p.y >= ins.top + edge && p.y <= size.y - ins.bottom - edge;
+    }).length;
+    var enough = spots.length <= 5 ? spots.length : Math.ceil(spots.length * 0.75);
+    var zoom = map.getZoom();
+    if (zoom > CFG.start.zoom ? seen > 0 : seen >= enough) return;
+    for (var z = zoom; ; z--) {
+      var best = fullestView(spots, z, wide, tall);
+      if (best.count >= enough || z <= map.getMinZoom()) { showAt(map.unproject(best.middle, z), z); return; }
+    }
+  }
+  // The screen-sized box that holds the most of these spots at one zoom level. Any best box can be slid until
+  // a spot touches its left edge and a spot touches its top edge, so those are the only boxes that need trying.
+  function fullestView(spots, z, wide, tall) {
+    var pts = spots.map(function (ll) { return map.project(ll, z); });
+    var skip = Math.ceil(pts.length / 60), corners = pts.filter(function (p, i) { return i % skip === 0; });
+    var here = map.project(pinLatLng(), z), best = null;
+    corners.forEach(function (a) {
+      corners.forEach(function (b) {
+        var count = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        pts.forEach(function (p) {
+          if (p.x < a.x || p.x > a.x + wide || p.y < b.y || p.y > b.y + tall) return;
+          count++;
+          x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
+        });
+        if (!count) return;
+        var middle = L.point((x0 + x1) / 2, (y0 + y1) / 2), far = middle.distanceTo(here);
+        // A tie goes to the box that moves the map least.
+        if (!best || count > best.count || (count === best.count && far < best.far)) best = { count: count, middle: middle, far: far };
+      });
     });
-    if (inView) return;
-    map.fitBounds(L.latLngBounds(spots), {
-      paddingTopLeft: [ins.left + 48, ins.top + 48], paddingBottomRight: [48, ins.bottom + 48],
-      maxZoom: map.getZoom(), animate: !REDUCED
-    });
+    return best;
   }
   // A bar answers to its whole column, date labels included. A finger is wider than a bar,
   // so a touch on an empty day reaches for the nearest bar with reports within `reach` pixels.
