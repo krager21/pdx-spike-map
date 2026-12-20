@@ -184,29 +184,41 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 .legend svg.faded { opacity: .5; }
 .key-title, .key-note, .legend li.key-more { display: none; }
 
-/* Reports by day: thin bars on one baseline. The range buttons right under it scope the bars and the map together. */
+/* Reports by day: thin bars on one baseline. The range buttons right under it scope the bars and the map together.
+   Picking a bar leaves only that day on the map. The dark pill beside the title says which day, and clears it. */
 .trend { margin: 0 0 8px; }
-.trend-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.trend-title { flex: none; margin: 0; font-size: 13.5px; font-weight: 800; line-height: 1.25; }
-.trend-note { min-width: 0; margin: 0; font-size: 13px; font-weight: 500; line-height: 1.25; color: var(--asphalt-soft); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trend-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
+.trend-title { flex: none; margin: 0; padding-top: 2px; font-size: 13.5px; font-weight: 800; line-height: 1.25; }
+.trend-note { min-width: 0; margin: 0; padding-top: 2px; font-size: 13px; font-weight: 500; line-height: 1.25; color: var(--asphalt-soft); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .trend-note b { font-weight: 750; color: var(--asphalt); }
-.trend-body { margin-top: 3px; border-radius: 3px; touch-action: pan-y; }
+.trend-only { position: relative; flex: none; display: flex; align-items: center; gap: 7px; margin: 0; padding: 5px 9px 3px 11px; border: 0; border-radius: 999px; background: var(--asphalt); color: var(--paint); font-size: 13px; font-weight: 650; line-height: 1.2; white-space: nowrap; cursor: pointer; }
+.trend-only svg { flex: none; margin-top: -2px; }
+/* A taller target for a thumb. It reaches up and sideways, away from the bars underneath. */
+.trend-only::after { content: ''; position: absolute; inset: -12px -8px -3px -10px; }
+@media (hover: hover) { .trend-only:hover { background: var(--asphalt-soft); } }
+/* While another bar is being read, the pill steps out of sight but stays in the tab order, so Shift+Tab still finds it. */
+.trend-only.tucked { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); }
+.trend-only.tucked::after { content: none; }
+.trend-body { margin-top: 3px; border-radius: 3px; touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .trend-plot { display: flex; height: 28px; border-bottom: 1px solid var(--line); }
 .trend-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
 .trend-col.on { background: var(--haze); }
 /* The darker work-zone orange: it holds 3:1 against the white panel, which the button orange does not. */
 .trend-bar { display: block; width: var(--bw, calc(100% - 2px)); max-width: 12px; min-height: 3px; background: var(--workzone-press); border-radius: var(--br, 3px) var(--br, 3px) 0 0; }
-.trend-col.on .trend-bar { background: var(--asphalt); }
+/* Dark marks the bar being read and the bar picked for the map. With one picked, the rest step back. */
+.trend-col.on .trend-bar, .trend-col.held .trend-bar { background: var(--asphalt); }
+.trend-plot.one .trend-col:not(.on):not(.held) .trend-bar { opacity: .38; }
 .trend-axis { position: relative; height: 16px; font-size: 11.5px; font-weight: 550; line-height: 1; color: var(--asphalt-soft); }
 .trend-axis span { position: absolute; top: 5px; transform: translateX(-50%); white-space: nowrap; }
 .trend-axis span.end { transform: none; }
 .trend-axis i { position: absolute; top: 0; width: 1px; height: 3px; margin-left: -.5px; background: var(--line); }
 /* Short screens keep the room for the map. */
-@media (max-height: 600px) { .trend { display: none; } }
+@media (max-height: 610px) { .trend { display: none; } }
 /* High-contrast modes drop background colors, so the bars and the picked range are told to keep a system one. */
 @media (forced-colors: active) {
   .trend-bar { forced-color-adjust: none; background: CanvasText; }
-  .trend-col.on .trend-bar { background: Highlight; }
+  .trend-col.on .trend-bar, .trend-col.held .trend-bar { background: Highlight; }
+  .trend-only { border: 1px solid ButtonText; }
   .seg input:checked + span { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
 
@@ -319,8 +331,9 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   .key .legend svg { width: 26px; height: 26px; }
   .key-note { display: block; margin: 9px 0 0; font-size: 14px; color: var(--asphalt-soft); }
   .trend { margin: 0 0 12px; padding: 11px 0 0; border-top: 2px solid var(--haze); }
+  .trend-head { min-height: 26px; }
   .trend-title { font-size: 15px; }
-  .trend-note { font-size: 13.5px; }
+  .trend-note, .trend-only { font-size: 13.5px; }
   .trend-body { margin-top: 7px; }
   .trend-plot { height: 44px; }
   .trend-axis { height: 18px; font-size: 12px; }
@@ -426,6 +439,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       <div class="trend-head">
         <h2 class="trend-title" id="trendTitle">Reports by day</h2>
         <p class="trend-note" id="trendNote"></p>
+        <button type="button" class="trend-only" id="trendOnly" hidden><span id="trendOnlyText"></span><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       </div>
       <div class="trend-body" id="trendBody" role="img" tabindex="0" aria-label="Bar chart of reports by day">
         <div class="trend-plot" id="trendPlot"></div>
@@ -535,7 +549,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       <li><svg viewBox="0 0 26 26" width="24" height="24" aria-hidden="true"><use href="#i-ring"/></svg><span><b>Flat tire.</b> A driver's best guess of where they hit something. The ring covers about half a block. A number in it means that many reports landed in the same place.</span></li>
     </ul>
     <p>Pins fade as they get older. Tap one to see its date.</p>
-    <p>The bar chart counts reports by the day they happened, not the day they were added. Tap a bar to see its date and count.</p>
+    <p>The bar chart counts reports by the day they happened, not the day they were added. Tap a bar and the map shows only that day. Tap it again to bring the rest back.</p>
 
     <h3>What this map is not</h3>
     <p>Nobody checks a report before it appears, so read one pin as a tip and a cluster as a pattern. Adding a pin here is not a police report. The map is run by a volunteer, not by the City or the police.</p>
@@ -659,7 +673,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   var qEl = $('#q'), suggestEl = $('#suggest'), searchBtn = $('#searchBtn'), locateBtn = $('#locateBtn');
   var countEl = $('#count'), addBtn = $('#addBtn');
   var trendEl = $('#trend'), trendBody = $('#trendBody'), trendPlot = $('#trendPlot'), trendAxis = $('#trendAxis');
-  var trendNote = $('#trendNote'), trendTable = $('#trendTable');
+  var trendNote = $('#trendNote'), trendTable = $('#trendTable'), trendOnly = $('#trendOnly'), trendOnlyText = $('#trendOnlyText');
 
   // ---------------------------------------------------------------- map
   var B = CFG.bounds;
@@ -848,19 +862,32 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     renderQueued = true;
     (window.requestAnimationFrame || setTimeout)(function () { renderQueued = false; render(); });
   }
+  // The day a report counts toward, or null when it is outside the range in use.
+  // A date in the future (a typo in the sheet) counts as today.
+  function reportDay(r, today) {
+    var age = today - dayNum(r.date);
+    if (state.days && age > state.days) return null;
+    return today - Math.max(0, age);
+  }
   function render() {
     if (map._popup && map.hasLayer(map._popup)) { state.dirty = true; updateStatus(); return; }
     state.dirty = false;
     flatsLayer.clearLayers();
     countsLayer.clearLayers();
     signsLayer.clearLayers();
-    var today = dayNum(state.today), opts = popupOptions(), groups = {}, order = [], shown = 0;
+    // The chart goes first: it settles which bar, if any, is picked, and the map shows only that bar's reports.
+    renderTrend();
+    var only = trend.bins[onlyIndex()] || null;
+    var today = dayNum(state.today), opts = popupOptions(), groups = {}, order = [], shown = 0, inRange = 0;
     state.reports.forEach(function (r) {
-      var days = today - dayNum(r.date);
-      if (state.days && days > state.days) return;
+      var day = reportDay(r, today);
+      if (day == null) return;
+      inRange++;
+      if (only && (day < only.from || day > only.to)) return;
       shown++;
       if (r.type === 's') {
-        var m = L.marker([r.lat, r.lng], { icon: SIGN_ICON, opacity: fade(days), title: 'Spikes seen, ' + niceDate(r.date), alt: 'Spikes seen', riseOnHover: true });
+        // A day picked on its own shows at full strength. Fading only helps when days are side by side.
+        var m = L.marker([r.lat, r.lng], { icon: SIGN_ICON, opacity: only ? 1 : fade(today - day), title: 'Spikes seen, ' + niceDate(r.date), alt: 'Spikes seen', riseOnHover: true });
         m.bindPopup(function () { return signPopup(r); }, opts);
         signsLayer.addLayer(m);
       } else {
@@ -871,7 +898,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     });
     order.forEach(function (key) {
       var list = groups[key].slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-      var o = fade(today - dayNum(list[0].date));
+      var o = only ? 1 : fade(today - dayNum(list[0].date));
       var spot = [list[0].lat, list[0].lng], radius = flatRadius(list.length, list[0].lat);
       var halo = L.circleMarker(spot, { renderer: canvas, radius: radius, color: '#FFFFFF', weight: 8, opacity: 0.92 * o, fill: false, interactive: false });
       halo._count = list.length;
@@ -888,7 +915,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       if (list.length > 1) countsLayer.addLayer(L.marker(spot, { icon: countIcon(list.length), interactive: false, keyboard: false, opacity: o }));
     });
     state.shown = shown;
-    renderTrend();
+    state.inRange = inRange;
     updateStatus();
   }
   map.on('zoomend', function () {
@@ -905,15 +932,19 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   // One bar per day, counted by the day it happened, over the same range the map is showing.
   // "All" reaches back to the oldest report and never shows less than the past month.
   // A long stretch switches to one bar per week, so the bars stay wide enough to read.
-  var trend = { bins: [], step: 1, max: 0, sel: -1, drawn: '' };
+  // Picking a bar leaves only that bar's reports on the map, until it is picked again or cleared.
+  //   look:  the bar being read with the mouse or the arrow keys (an index, or -1)
+  //   only:  the picked bar, kept by its first day so it survives a refresh (null means every bar)
+  //   press: a finger or mouse button held down on the chart
+  var trend = { bins: [], step: 1, max: 0, drawn: '', look: -1, only: null, press: null };
 
   function trendData() {
     var today = dayNum(state.today), span = state.days || 30, ages = [];
     state.reports.forEach(function (r) {
-      var age = Math.max(0, today - dayNum(r.date));
-      if (state.days && age > state.days) return;
-      ages.push(age);
-      if (age > span) span = age;
+      var day = reportDay(r, today);
+      if (day == null) return;
+      ages.push(today - day);
+      if (today - day > span) span = today - day;
     });
     var days = span + 1;
     var step = days <= 62 ? 1 : days <= 434 ? 7 : Math.ceil(days / 62);
@@ -932,13 +963,26 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   function trendCount(n) { return n === 0 ? 'No reports' : n === 1 ? '1 report' : n + ' reports'; }
   function trendDates(bin) { return trend.step === 1 ? niceDay(bin.to) : shortDay(bin.from) + ' to ' + shortDay(bin.to); }
   function trendWhere(bin) { return (trend.step === 1 ? ' on ' : ' from ') + trendDates(bin); }
+  function onlyIndex() {
+    var only = trend.only;
+    if (only && only.step === trend.step) {
+      for (var i = 0; i < trend.bins.length; i++) if (trend.bins[i].from === only.from) return i;
+    }
+    return -1;
+  }
 
   function renderTrend() {
-    var data = trendData(), bins = data.bins, n = bins.length;
-    var key = data.step + ':' + bins[0].from + ':' + bins.map(function (b) { return b.count; }).join(',');
-    if (key === trend.drawn) return;
-    var held = trend.bins[trend.sel], heldFrom = held && trend.step === data.step ? held.from : null;
-    trend.drawn = key; trend.bins = bins; trend.step = data.step; trend.max = data.max; trend.sel = -1;
+    var data = trendData();
+    var key = [data.step, data.bins[0].from, state.loaded, data.bins.map(function (b) { return b.count; }).join(',')].join(':');
+    if (key !== trend.drawn) { trend.drawn = key; drawTrend(data); }
+    // A picked bar that has left the chart lets go of the map.
+    if (trend.only && onlyIndex() < 0) trend.only = null;
+    paintTrend();
+  }
+  function drawTrend(data) {
+    var bins = data.bins, n = bins.length;
+    var read = trend.bins[trend.look], readFrom = read && trend.step === data.step ? read.from : null;
+    trend.bins = bins; trend.step = data.step; trend.max = data.max; trend.look = -1;
 
     var title = data.step === 1 ? 'Reports by day' : data.step === 7 ? 'Reports by week' : 'Reports over time';
     var range = shortDay(bins[0].from) + ' to ' + shortDay(bins[n - 1].to);
@@ -954,7 +998,7 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
         bar.style.height = (bin.count / top * 100).toFixed(2) + '%';
         col.appendChild(bar);
       }
-      if (bin.from === heldFrom) { trend.sel = i; col.classList.add('on'); }
+      if (bin.from === readFrom) trend.look = i;
       trendPlot.appendChild(col);
     });
     sizeTrend();
@@ -981,19 +1025,25 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
       trendAxis.appendChild(label);
     }
 
-    // The same numbers as a table, for screen readers.
+    // The same numbers as a table, for screen readers. Its buttons pick a bar without a pointer.
     trendBody.setAttribute('aria-label', 'Bar chart: ' + title.toLowerCase() + ', ' + range + '. ' +
-      (!state.loaded ? 'Loading.' : trendCount(data.total) + '.' + (data.total ? ' The table after this chart lists them.' : '')));
+      (!state.loaded ? 'Loading.' : trendCount(data.total) + '.' +
+        (data.total ? ' The table after this chart lists them. Each row has a button that shows only its reports on the map.' : '')));
     trendTable.textContent = '';
     trendTable.hidden = !data.total;
     trendTable.appendChild(el('caption', { text: title + ', ' + range + '. Dates with no reports are left out.' }));
-    trendTable.appendChild(el('thead', null, [el('tr', null, [el('th', { scope: 'col', text: data.step === 1 ? 'Day' : 'Dates' }), el('th', { scope: 'col', text: 'Reports' })])]));
+    trendTable.appendChild(el('thead', null, [el('tr', null, [
+      el('th', { scope: 'col', text: data.step === 1 ? 'Day' : 'Dates' }), el('th', { scope: 'col', text: 'Reports' }), el('th', { scope: 'col', text: 'On the map' })
+    ])]));
     var rows = el('tbody');
-    bins.forEach(function (bin) {
-      if (bin.count) rows.appendChild(el('tr', null, [el('th', { scope: 'row', text: trendDates(bin) }), el('td', { text: String(bin.count) })]));
+    bins.forEach(function (bin, i) {
+      if (!bin.count) return;
+      // Out of the tab order on purpose: someone tabbing by sight uses the chart itself, one stop, with the arrow keys.
+      var pick = el('button', { type: 'button', tabindex: '-1', 'data-bar': String(i), text: 'Show only ' + trendDates(bin) });
+      pick.addEventListener('click', function () { pickOnly(onlyIndex() === i ? -1 : i, true); });
+      rows.appendChild(el('tr', null, [el('th', { scope: 'row', text: trendDates(bin) }), el('td', { text: String(bin.count) }), el('td', null, [pick])]));
     });
     trendTable.appendChild(rows);
-    setTrendNote();
   }
   // Whole-pixel widths keep every bar the same width. What is left over goes to the gaps.
   function sizeTrend() {
@@ -1003,57 +1053,166 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
     trendPlot.style.setProperty('--bw', bar + 'px');
     trendPlot.style.setProperty('--br', Math.max(1, Math.min(4, Math.round(bar / 3))) + 'px');
   }
-  // The line beside the title: the picked bar's count and date, or else the busiest bar.
-  function setTrendNote() {
-    trendNote.textContent = '';
-    var bin = trend.bins[trend.sel];
-    if (bin) {
-      trendNote.appendChild(el('b', { text: trendCount(bin.count) }));
-      trendNote.appendChild(document.createTextNode(trendWhere(bin)));
-      return;
+  // Marks the bar being read and the picked bar, then writes the line beside the title:
+  // the bar being read, or else the picked bar as a pill that clears it, or else the busiest bar.
+  function paintTrend() {
+    var cols = trendPlot.children, held = onlyIndex(), read = trend.bins[trend.look], only = trend.bins[held];
+    for (var i = 0; i < cols.length; i++) {
+      cols[i].classList.toggle('on', i === trend.look);
+      cols[i].classList.toggle('held', i === held);
     }
-    if (trend.max < 2) return;
-    var peaks = trend.bins.filter(function (b) { return b.count === trend.max; });
-    trendNote.appendChild(document.createTextNode('Most: '));
-    trendNote.appendChild(el('b', { text: String(trend.max) }));
-    trendNote.appendChild(document.createTextNode(peaks.length === 1 ? trendWhere(peaks[0]) : trend.step === 1 ? ' in a day' : trend.step === 7 ? ' in a week' : ''));
+    trendPlot.classList.toggle('one', held >= 0);
+    var picks = trendTable.querySelectorAll('button');
+    for (var j = 0; j < picks.length; j++) picks[j].setAttribute('aria-pressed', String(Number(picks[j].getAttribute('data-bar')) === held));
+
+    var pill = !!only && (!read || trend.look === held);
+    trendOnly.hidden = !only;
+    trendOnly.classList.toggle('tucked', !pill);
+    if (only) {
+      trendOnlyText.textContent = 'Only ' + trendDates(only);
+      trendOnly.setAttribute('aria-label', 'Only ' + trendDates(only) + ' is on the map. Show every ' + (trend.step === 1 ? 'day' : 'date') + ' again');
+    }
+    trendNote.hidden = pill;
+    trendNote.textContent = '';
+    if (pill) return;
+    if (read) {
+      trendNote.appendChild(el('b', { text: trendCount(read.count) }));
+      trendNote.appendChild(document.createTextNode(trendWhere(read)));
+    } else if (trend.max >= 2) {
+      var peaks = trend.bins.filter(function (b) { return b.count === trend.max; });
+      trendNote.appendChild(document.createTextNode('Most: '));
+      trendNote.appendChild(el('b', { text: String(trend.max) }));
+      trendNote.appendChild(document.createTextNode(peaks.length === 1 ? trendWhere(peaks[0]) : trend.step === 1 ? ' in a day' : trend.step === 7 ? ' in a week' : ''));
+    }
   }
-  function pickTrend(i) {
-    if (i === trend.sel) return;
-    var cols = trendPlot.children;
-    if (cols[trend.sel]) cols[trend.sel].classList.remove('on');
-    trend.sel = i;
-    if (cols[i]) cols[i].classList.add('on');
-    setTrendNote();
+  function lookAt(i) {
+    if (i === trend.look) return;
+    trend.look = i;
+    paintTrend();
   }
-  // A bar answers to its whole column, date labels included, so a thumb does not have to land on a thin bar.
-  function trendAt(x) {
+  // Leaves one bar's reports on the map, or every bar's with -1.
+  // `settled` marks a finished pick: if none of that bar's reports are in view, the map moves to them.
+  function pickOnly(i, settled) {
+    var bin = trend.bins[i] || null;
+    if ((bin ? i : -1) !== onlyIndex()) {
+      trend.only = bin ? { from: bin.from, step: trend.step } : null;
+      map.closePopup();
+      state.dirty = false;
+      render();
+    }
+    if (settled && bin) revealOnly();
+  }
+  // The map shifts, and zooms out if it has to, until the picked bar's reports are all in view. It never zooms in.
+  // It stays put when at least one of them is already on screen, so a close-up view is not thrown away.
+  function revealOnly() {
+    if (map._animatingZoom) { map.once('zoomend', revealOnly); return; }
+    var only = trend.bins[onlyIndex()];
+    if (!only) return;
+    var today = dayNum(state.today), spots = [];
+    state.reports.forEach(function (r) {
+      var day = reportDay(r, today);
+      if (day != null && day >= only.from && day <= only.to) spots.push(L.latLng(r.lat, r.lng));
+    });
+    if (!spots.length) return;
+    var size = map.getSize(), ins = state.insets, edge = 24;
+    var inView = spots.some(function (ll) {
+      var p = map.latLngToContainerPoint(ll);
+      return p.x >= ins.left + edge && p.x <= size.x - edge && p.y >= ins.top + edge && p.y <= size.y - ins.bottom - edge;
+    });
+    if (inView) return;
+    map.fitBounds(L.latLngBounds(spots), {
+      paddingTopLeft: [ins.left + 48, ins.top + 48], paddingBottomRight: [48, ins.bottom + 48],
+      maxZoom: map.getZoom(), animate: !REDUCED
+    });
+  }
+  // A bar answers to its whole column, date labels included. A finger is wider than a bar,
+  // so a touch on an empty day reaches for the nearest bar with reports within `reach` pixels.
+  function trendAt(x, reach) {
     var box = trendPlot.getBoundingClientRect(), n = trend.bins.length;
     if (!n || !box.width) return -1;
-    return Math.max(0, Math.min(n - 1, Math.floor((x - box.left) / box.width * n)));
+    var slot = box.width / n, at = Math.max(0, Math.min(n - 1, Math.floor((x - box.left) / slot)));
+    if (!reach || trend.bins[at].count) return at;
+    var best = at, bestGap = reach;
+    for (var i = 0; i < n; i++) {
+      if (!trend.bins[i].count) continue;
+      var gap = Math.abs(box.left + (i + 0.5) * slot - x);
+      if (gap <= bestGap) { best = i; bestGap = gap; }
+    }
+    return best;
   }
-  trendBody.addEventListener('pointerdown', function (ev) { pickTrend(trendAt(ev.clientX)); });
-  trendBody.addEventListener('pointermove', function (ev) { pickTrend(trendAt(ev.clientX)); });
-  trendBody.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'mouse') pickTrend(-1); });
-  // A tap stays picked until the next tap somewhere else.
-  document.addEventListener('pointerdown', function (ev) { if (trend.sel >= 0 && !trendBody.contains(ev.target)) pickTrend(-1); }, true);
-  // With the keyboard: Tab lands on the newest bar, the arrow keys walk the rest.
+  function reachOf(ev) { return ev.pointerType === 'mouse' ? 0 : 16; }
+
+  // Press a bar and the map changes at once. Keep the finger down and slide to run through the days.
+  trendBody.addEventListener('pointerdown', function (ev) {
+    // One finger at a time. A new first finger replaces a press whose ending was never heard.
+    if (ev.button > 0 || (trend.press && !ev.isPrimary)) return;
+    var i = trendAt(ev.clientX, reachOf(ev));
+    if (i < 0) return;
+    trend.press = { id: ev.pointerId, start: i, was: onlyIndex(), moved: false };
+    try { trendBody.setPointerCapture(ev.pointerId); } catch (e) {}
+    lookAt(-1);
+    // An empty day waits: it may be a tap on nothing, or the start of a slide.
+    if (trend.bins[i].count) pickOnly(i);
+  });
+  trendBody.addEventListener('pointermove', function (ev) {
+    var press = trend.press;
+    if (press) {
+      if (press.id !== ev.pointerId) return;
+      var i = trendAt(ev.clientX, reachOf(ev));
+      if (i !== press.start) press.moved = true;
+      if (press.moved) pickOnly(i);
+    } else if (ev.pointerType === 'mouse') {
+      lookAt(trendAt(ev.clientX, 0));
+    }
+  });
+  function endPress(ev, dropped) {
+    var press = trend.press;
+    if (!press || press.id !== ev.pointerId) return;
+    trend.press = null;
+    var at = press.moved ? onlyIndex() : press.start;
+    if (dropped) pickOnly(press.was);                                    // the browser took the gesture, so put things back
+    else if (!press.moved && press.start === press.was) pickOnly(-1);    // a second tap on the picked bar lets go
+    else if (!trend.bins[at] || !trend.bins[at].count) pickOnly(-1);     // so does a tap or a stop on an empty day
+    else pickOnly(at, true);
+  }
+  // Heard on the window, so a press that ends off the chart still ends.
+  window.addEventListener('pointerup', function (ev) { endPress(ev, false); }, true);
+  window.addEventListener('pointercancel', function (ev) { endPress(ev, true); }, true);
+  trendBody.addEventListener('pointerleave', function (ev) { if (ev.pointerType === 'mouse' && !trend.press) lookAt(-1); });
+  function letGo() {
+    var onPill = document.activeElement === trendOnly;
+    pickOnly(-1);
+    // The pill is gone now. Hand its focus to the chart so a keyboard keeps its place.
+    if (onPill) { try { trendBody.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  trendOnly.addEventListener('click', letGo);
+  // With the keyboard: Tab lands on the picked bar or the newest one, the arrow keys walk the rest,
+  // Enter or Space picks the bar being read (or lets it go), and Escape lets go from anywhere in the chart.
+  trendEl.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && trend.only) letGo(); });
+  function firstLook() { var held = onlyIndex(); return held >= 0 ? held : trend.bins.length - 1; }
   trendBody.addEventListener('focus', function () {
     var byKeyboard = false;
     try { byKeyboard = trendBody.matches(':focus-visible'); } catch (e) {}
-    if (byKeyboard && trend.sel < 0) pickTrend(trend.bins.length - 1);
+    if (byKeyboard && trend.look < 0) lookAt(firstLook());
   });
-  trendBody.addEventListener('blur', function () { pickTrend(-1); });
+  trendBody.addEventListener('blur', function () { lookAt(-1); });
   trendBody.addEventListener('keydown', function (ev) {
-    var n = trend.bins.length, i = trend.sel;
+    var n = trend.bins.length, i = trend.look;
     if (!n) return;
-    if (ev.key === 'ArrowLeft') i = i < 0 ? n - 1 : Math.max(0, i - 1);
-    else if (ev.key === 'ArrowRight') i = i < 0 ? n - 1 : Math.min(n - 1, i + 1);
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      if (i < 0) i = firstLook();
+      ev.preventDefault();
+      lookAt(i);
+      pickOnly(i === onlyIndex() || !trend.bins[i].count ? -1 : i, true);
+      return;
+    }
+    if (ev.key === 'ArrowLeft') i = i < 0 ? firstLook() : Math.max(0, i - 1);
+    else if (ev.key === 'ArrowRight') i = i < 0 ? firstLook() : Math.min(n - 1, i + 1);
     else if (ev.key === 'Home') i = 0;
     else if (ev.key === 'End') i = n - 1;
     else return;
     ev.preventDefault();
-    pickTrend(i);
+    lookAt(i);
   });
 
   function updateStatus() {
@@ -1067,8 +1226,10 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
         countEl.textContent = 'Loading reports…';
       }
     } else {
-      var n = state.shown || 0;
-      countEl.textContent = (n === 0 ? (state.days ? 'None in this range' : 'No reports yet') : n + (n === 1 ? ' report' : ' reports')) +
+      var n = state.shown || 0, all = state.inRange || 0;
+      // With one bar picked, say how many of the range are on the map.
+      countEl.textContent = (onlyIndex() >= 0 ? n + ' of ' + all + (all === 1 ? ' report' : ' reports')
+        : n === 0 ? (state.days ? 'None in this range' : 'No reports yet') : n + (n === 1 ? ' report' : ' reports')) +
         (state.loadError ? ', not refreshed' : '');
     }
     addBtn.disabled = !state.accepting;
@@ -1117,6 +1278,8 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
 
   function startReport() {
     if (!state.accepting) return;
+    // Every pin comes back while a report is added, so the new one cannot land out of sight.
+    pickOnly(-1);
     closeSuggestions();
     clearHit();
     state.draft = { lat: null, lng: null };
@@ -1486,7 +1649,9 @@ body[data-view="details"] .fab, body[data-view="done"] .fab { display: none; }
   $('#aboutClose').addEventListener('click', closeAbout);
   $('#csvBtn').addEventListener('click', downloadCsv);
   $$('input[name="range"]').forEach(function (input) {
-    input.addEventListener('change', function () { state.days = Number(input.value) || 0; map.closePopup(); state.dirty = false; render(); });
+    input.addEventListener('change', function () { state.days = Number(input.value) || 0; trend.only = null; map.closePopup(); state.dirty = false; render(); });
+    // Pressing the range that is already on brings every day back.
+    input.addEventListener('click', function () { if (trend.only && (Number(input.value) || 0) === state.days) pickOnly(-1); });
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape') return;
